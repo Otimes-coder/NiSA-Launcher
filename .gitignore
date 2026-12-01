@@ -33,3 +33,9 @@ ui-prototype/
 
 # 构建产物副本
 launcher/build/out/
+
+# README 预览渲染辅助（本地临时，不入库）
+tools/node_modules/
+tools/package.json
+tools/package-lock.json
+tools/_readme_preview.js
