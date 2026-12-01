@@ -23,25 +23,25 @@
 
 ### 卡片式 —— 全家福一屏看完
 
-| ![](docs/screenshots/home-cards-full.jpg) |
+| <img src="docs/screenshots/home-cards-full.jpg" width="88%" /> |
 |---|
 | 导航悬浮卡（红灯 36 秒倒计时 + 左转 180m + 剩余 8.6km + 电子眼 340m 限速 60）叠在 5 车道推荐（蓝底白箭头 = 推荐第 3 道）与彩色路况条上；底部三卡 = 天气（9° 晴 南风 4-5 级）· 音乐（《夜空中最亮的星》曲名/进度/播放控制）· 应用快捷；顶栏时钟/日期/城市/导航中/WiFi/热点/蓝牙全量常驻 |
 
 ### 信息页 —— 大时钟坐镇，导航要素环绕
 
-| ![](docs/screenshots/home-info-full.jpg) |
+| <img src="docs/screenshots/home-info-full.jpg" width="88%" /> |
 |---|
 | 左上大时钟 + 天气（温度/风向/更新时间）；同款导航悬浮卡与车道面板原样搬入；底部音乐条：曲名/歌手《逃跑计划》+ 当前行歌词"能否听清" + 上一首/播放/下一首 + 回家/公司快捷，导航中顶栏挂绿色「导航中」徽标 |
 
 ### 极简模式 —— 车模与导航各得其所
 
-| ![](docs/screenshots/home-minim-full.jpg) |
+| <img src="docs/screenshots/home-minim-full.jpg" width="88%" /> |
 |---|
 | 三张全高竖卡：左卡 = 导航（左转 180 米后 + 5 车道推荐 + 红灯 35 秒 + 限速 60/实速 45/电子眼 340m + 剩余 8.6km 与路况条）；车模住在**弹性空档**里——车道/红绿灯/限速面板弹出时空档自动收缩、车模让位，**布局结构上不可能重叠**；右卡 = 蓝牙/USB/FM 三音源音乐面板 |
 
 **夜呢？** 极简页整页换暗色皮肤，车模换成**亮尾灯版**，跟车灯信号自动走：
 
-| ![](docs/screenshots/home-minim-night.jpg) |
+| <img src="docs/screenshots/home-minim-night.jpg" width="88%" /> |
 |---|
 | 夜间极简导航中：暗色纸底 + 尾灯亮起的车模 + 同一套满配导航卡 |
 
@@ -51,7 +51,7 @@
 
 | 预设渐变（昼 3 款 / 夜 2 款） | 内置文件选择器 |
 |---|---|
-| ![](docs/screenshots/wallpaper-presets.jpg) | ![](docs/screenshots/wallpaper-picker.jpg) |
+| <img src="docs/screenshots/wallpaper-presets.jpg" width="88%" /> | ![](docs/screenshots/wallpaper-picker.jpg) |
 | 点缩略图设为昼间，长按设为夜间；右上角「恢复默认」一键回退 | 自动扫描 U 盘/车机，150 张图缩略图直出；相册/相机/下载/存储根目录四个入口；多选后「加入壁纸列表」批量导入 |
 | **我的图片**：导入本地化（存车机内部存储，拔 U 盘不影响）+ 缩略图 LRU 缓存 + 右上角 × 删除 | |
 
@@ -87,7 +87,7 @@ python tools/demo_broadcast.py 全要素    # 中文场景名直接可用
 
 | 颜色自定义 |
 |---|
-| ![](docs/screenshots/settings-colors.jpg) |
+| <img src="docs/screenshots/settings-colors.jpg" width="88%" /> |
 | 10 槽位 × 27 色板，昼/夜两套独立配置；桌面开关（导航时压暗壁纸 / 卡片页·信息页显示导航信息）+ 飞行日志 + 天气城市，全在这一页 |
 
 ### 6. 功能细到你想不到
