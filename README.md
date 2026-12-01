@@ -20,17 +20,24 @@
 
 **左滑右滑，三种完全不同的信息密度** —— 不是换壁纸换配色，是三套从零设计的布局。
 
-| 卡片式 | 信息页 | 极简模式 |
+| 卡片式 · 音乐播放中 | 信息页 · 全要素导航 | 极简模式 · 导航中 |
 |---|---|---|
-| ![](docs/screenshots/home-cards.jpg) | ![](docs/screenshots/home-info-idle.jpg) | ![](docs/screenshots/home-minimal.jpg) |
-| 三卡分区：出行 / 音乐 / 应用 | 全屏导航信息，纯色纸底 | 三栏竖卡，点哪张开哪张 |
+| ![](docs/screenshots/cards-music.jpg) | ![](docs/screenshots/info-navigating.jpg) | ![](docs/screenshots/minimal-navigating.jpg) |
+| 曲名 / 歌手 / 进度 / 歌词逐行 | 左转 + 5 车道推荐 + 限速 + 电子眼 + 路况条 + 红绿灯，同屏不遮挡 | 车模自动让位：弹性空档收缩，结构上不可能重叠 |
 
-**导航一进来，画风瞬间变了：**
+**导航的每种形态都有专属画面：**
 
-| 信息页 · 导航中 | 极简页 · 导航中 |
-|---|---|
-| ![](docs/screenshots/info-navigating.jpg) | ![](docs/screenshots/minimal-navigating.jpg) |
-| 大转向箭头 + 5 车道推荐 + 限速 60 + 电子眼 + 路况条 + 红绿灯，同屏不遮挡 | 车模自动让位：面板弹出时弹性空档收缩，结构上不可能重叠 |
+| 环岛出口 | 掉头 | 电子眼超速 |
+|---|---|---|
+| ![](docs/screenshots/info-roundabout.jpg) | ![](docs/screenshots/info-uturn.jpg) | ![](docs/screenshots/minimal-camera.jpg) |
+| 大环岛图标 + 出口编号 | 专用掉头图 + 限速 70 | 限速牌 60 / 实时车速 78，一眼看穿超没超 |
+
+**还有夜：**
+
+| 极简模式 · 夜间 |
+|---|
+| ![](docs/screenshots/minimal-night.jpg) |
+| 车模换亮尾灯版，整页暗色皮肤，跟车灯信号自动走 |
 
 ## 它到底特别在哪
 
@@ -63,9 +70,16 @@ python tools/demo_broadcast.py 全要素    # 中文场景名直接可用
 
 ### 5. 音乐三音源仲裁
 蓝牙 A2DP + USB 音乐 + FM 收音三路并存：歌名/歌手/进度/上一下一曲三槽同时持有，
-按音源优先级仲裁显示，切源不串台。
+按音源优先级仲裁显示，切源不串台——歌词还能逐行刷新（见首页音乐卡截图）。
 
-### 6. 功能细到你想不到
+### 6. 设置也有面子
+
+| 颜色自定义 |
+|---|
+| ![](docs/screenshots/settings-colors.jpg) |
+| 10 槽位 × 27 色板 + 昼夜独立 + 常用预设，主题色随点随生效 |
+
+### 7. 功能细到你想不到
 | | |
 |---|---|
 | **天气** | 高德官网免 key 接口：GPS/IP 定位 → 逆地理 → 实时天气 + 风力，30 分钟自动刷新 |
