@@ -38,12 +38,15 @@ public final class AppRepo {
         public final String pkg;
         public final String desc;     // 规范 §12 的描述；未收录的应用为 ""
         public final String iconPath; // 规范 §12 的线条图标；未收录为 null
+        /** 应用页分类用：系统预装 = PackageManager 的 FLAG_SYSTEM（商店更新过仍是 true）。 */
+        public final boolean system;
 
-        Entry(String label, String pkg, String desc, String iconPath) {
+        Entry(String label, String pkg, String desc, String iconPath, boolean system) {
             this.label = label;
             this.pkg = pkg;
             this.desc = desc;
             this.iconPath = iconPath;
+            this.system = system;
         }
 
         /** 是否是我们认识的核心应用（有规范 §12 的图标与描述）。 */
@@ -173,11 +176,16 @@ public final class AppRepo {
                 if (pkg.equals(ctx.getPackageName())) continue;   // 排除桌面自己
                 String label = String.valueOf(ri.loadLabel(pm));
                 Apps.App meta = Apps.byPkg(pkg);
+                boolean sys = ri.activityInfo != null
+                        && ri.activityInfo.applicationInfo != null
+                        && (ri.activityInfo.applicationInfo.flags
+                            & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
                 Entry e = new Entry(
                         meta != null && meta.name.length() > 0 ? meta.name : label,
                         pkg,
                         meta != null ? meta.desc : "",
-                        meta != null ? meta.icon : null);
+                        meta != null ? meta.icon : null,
+                        sys);
                 out.add(e);
             }
         } catch (Throwable ignored) {

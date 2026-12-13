@@ -116,7 +116,7 @@ public class MinimNavCard extends RoundedCard {
         topCard.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 MinimSkin.night()
-                        ? new int[]{0x26203045, 0x26203045}
+                        ? new int[]{0x2624303F, 0x2624303F}
                         : new int[]{0xCCD8DFE6, 0xCCD8DFE6}));
         java.lang.reflect.Method m2 = null;
         try {
@@ -239,7 +239,7 @@ public class MinimNavCard extends RoundedCard {
         {
             android.graphics.drawable.GradientDrawable gd = (android.graphics.drawable.GradientDrawable) cjBar.getBackground();
             gd.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-            gd.setColor(MinimSkin.night() ? 0x33203045 : 0xFFE2E8F0);
+            gd.setColor(MinimSkin.night() ? 0x3324303F : 0xFFE2E8F0);
             gd.setCornerRadius(s(50));
         }
         cjJy = new ImageView(c);
@@ -374,15 +374,34 @@ public class MinimNavCard extends RoundedCard {
     }
 
     private void updateLaneSizes() {
-        for (int i = 0; i < laneRow.getChildCount(); i++) {
+        /* v1.0.2 第 5 项：车道被压成细线的根因。
+         * v2.1.9 起车道格是 FrameLayout（带玻璃底/描边的 cell，内含 LanePainterView），
+         * 这里还按 v1.9.30 的旧结构"非 ImageView = 分隔线"处理，把所有 cell 改成
+         * 1×20——车道一展开就成一排细线。现在按真实结构分支：
+         * cell（FrameLayout）按车道数算宽高，ImageView 箭头贴 cell 内尺寸。 */
+        int n = laneRow.getChildCount();
+        if (n == 0) return;
+        boolean compact = n > 5;
+        int cellW = (compact ? s(28) : s(36)) + s(8);
+        int cellH = (compact ? s(40) : s(50)) + s(8);
+        int gap = compact ? s(4) : s(8);
+        for (int i = 0; i < n; i++) {
             View v = laneRow.getChildAt(i);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
             if (lp == null) continue;
-            boolean sep = !(v instanceof ImageView);
-            lp.width = sep ? Math.max(1, s(1)) : s(24);
-            lp.height = sep ? s(20) : s(34);
+            if (v instanceof FrameLayout) {
+                lp.width = cellW;
+                lp.height = cellH;
+                lp.leftMargin = i == 0 ? 0 : gap;
+                lp.rightMargin = 0;
+            } else {
+                /* 旧结构的裸箭头兜底 */
+                lp.width = compact ? s(28) : s(24);
+                lp.height = compact ? s(40) : s(34);
+            }
             v.setLayoutParams(lp);
         }
+        laneRow.requestLayout();
     }
 
     private static void uiSize(View v, int w, int h) {
@@ -420,6 +439,11 @@ public class MinimNavCard extends RoundedCard {
                 if (res != lastArrowRes) {
                     lastArrowRes = res;
                     arrow.setImageResource(res);
+                    /* v1.0.2 补：hud_sou* 是给深色底设计的**白色**位图，
+                     * 白天压在雾灰卡上等于白底白图（用户：'箭头还是白色看不清'）。
+                     * 按昼夜正文色 SRC_IN 重着色——白天深色、夜间白色。
+                     * 只设一次会漏掉昼夜切换，所以每次换图后都套。 */
+                    tintArrow();
                 }
             }
             Ui.setText(dist, NavCard.fmtDist(g.segRemainDis) + " 后");
@@ -439,6 +463,7 @@ public class MinimNavCard extends RoundedCard {
             if (res != lastArrowRes) {
                 lastArrowRes = res;
                 arrow.setImageResource(res);
+                tintArrow();
             }
             String road = g.cruiseRoad != null && g.cruiseRoad.length() > 0 ? g.cruiseRoad : "";
             Ui.setText(dist, road.length() > 0 ? road : "巡航中");
@@ -463,6 +488,18 @@ public class MinimNavCard extends RoundedCard {
             int min = g.routeRemainTime > 0 ? Math.max(1, g.routeRemainTime / 60) : -1;
             Ui.setText(cjEst, min > 0 ? "预计 " + min + " 分钟" : "");
         }
+    }
+
+    /**
+     * 导航箭头按昼夜正文色重着色（v1.0.2 补）。
+     *
+     * <p>hud_sou1..28 是参考桌面的**白色**线性图标（140×140，为深色底设计）。
+     * 极简页昼间卡面是雾灰/浅色，白箭头直接贴上去等于看不见——用户实机反馈
+     * "极简页白天导航箭头还是白色的，不好看清"。用 SRC_IN 把整枚位图
+     * 统一染成昼夜正文色：白天深灰、夜间近白，观感与其它文字/图标一致。
+     */
+    private void tintArrow() {
+        arrow.setColorFilter(MinimSkin.tx(), android.graphics.PorterDuff.Mode.SRC_IN);
     }
 
     /**
@@ -571,10 +608,21 @@ public class MinimNavCard extends RoundedCard {
         Ui.setText(hldTxt, "秒 · " + (red ? "红灯" : "绿灯"));
         if (lastHldStatus != tl.status) {
             lastHldStatus = tl.status;
-            hldLamp.setImageBitmap(io.github.ybshayu.ns.ui.Vec.bitmap(
-                    red ? "M25 25m-20 0a20 20 0 1 0 40 0a20 20 0 1 0 -40 0"
-                        : "M25 25m-20 0a20 20 0 1 0 40 0a20 20 0 1 0 -40 0",
-                    40, red ? 0xFFE34D4D : 0xFF55CE70, 0f, true));
+            /* v1.0.2 第 4 项：完整圆形 + 描边圈。
+             * 原实现把 50 空间的圆 path 直接画进 40px 位图（Vec.bitmap 不做坐标缩放），
+             * 右/下两边超界 25% 被硬裁掉——用户看到的就是缺一角的灯。
+             * bitmapFit 等比缩放铺满并留 2px 呼吸位；再叠一圈半透明深色描边
+             * （hldLamp 的 background），浅色雾灰卡上灯的轮廓也清楚，昼夜通用。
+             * 收起/展开两态用的是同一个位图槽（uiSize 只改尺寸），一处修好两态都对。 */
+            hldLamp.setImageBitmap(io.github.ybshayu.ns.ui.Vec.bitmapFit(
+                    "M25 25m-21 0a21 21 0 1 0 42 0a21 21 0 1 0 -42 0",
+                    40, red ? 0xFFE34D4D : 0xFF55CE70, 50f, 2f, true));
+            android.graphics.drawable.GradientDrawable ring =
+                    new android.graphics.drawable.GradientDrawable();
+            ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            ring.setColor(0x00000000);
+            ring.setStroke(2, red ? 0x667A1F1F : 0x66205731);
+            hldLamp.setBackground(ring);
         }
     }
 

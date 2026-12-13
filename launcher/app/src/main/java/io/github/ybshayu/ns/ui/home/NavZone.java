@@ -12,6 +12,7 @@ import io.github.ybshayu.ns.data.DataHub;
 import io.github.ybshayu.ns.ui.IconAssets;
 import io.github.ybshayu.ns.ui.IconPaths;
 import io.github.ybshayu.ns.ui.Palette;
+import io.github.ybshayu.ns.ui.StrokeTextView;
 import io.github.ybshayu.ns.ui.Ui;
 
 /**
@@ -64,7 +65,11 @@ public class NavZone extends FrameLayout {
     private final ImageView navIcon;
     /** v2.4.0：导航条整块（空闲时隐藏）。 */
     private final LinearLayout navStrip;
-    private final TextView navAct, navDist, navRemain, infoCard;
+    /** 导航文字列（v1.0.2 方案 B：白字+深描边，不再挂衬底框）。 */
+    private LinearLayout navTxt;
+    /** 方案 B：三行导航文字是描边控件；infoCard 在红色玻璃底上，仍是普通 TextView。 */
+    private final StrokeTextView navAct, navDist, navRemain;
+    private final TextView infoCard;
     private final TrafficLampView lamp;
     private final LinearLayout laneBox, laneRow;
     private final TextView laneTip;
@@ -98,20 +103,22 @@ public class NavZone extends FrameLayout {
         nav.addView(navIconBox, Ui.lpm((int) (128 * S), (int) (128 * S), 0, 0, 0,
                 (int) (26 * S), 0));
 
-        LinearLayout navTxt = Ui.col(c);
+        navTxt = Ui.col(c);
         navTxt.setGravity(Gravity.CENTER_VERTICAL);
-        navAct = Ui.shadowText(c, "未在导航", TS_NAV_ACT, Palette.TX, true);
+        /* v1.0.2 方案 B：白字 + 深色实心描边（用户拍板，Google Maps 标注风格）。
+         * 三个导航 TextView 全部换成 StrokeTextView：白色正文永远不变，
+         * 深色锐边轮廓提供任何壁纸上的对比，没有阴影光晕。
+         * 副文字不再用 View alpha（会连描边一起淡化），改用 85% 白填充色。 */
+        navAct = strokeText(c, "未在导航", TS_NAV_ACT, true, 0xFFFFFFFF);
         navAct.setSingleLine(true);
         navAct.setEllipsize(android.text.TextUtils.TruncateAt.END);
         navTxt.addView(navAct);
-        navDist = Ui.shadowText(c, "点击进入导航", TS_NAV_DIST, Palette.TX, false);
-        navDist.setAlpha(0.7f);
+        navDist = strokeText(c, "点击进入导航", TS_NAV_DIST, false, 0xD9F2F5F9);
         navDist.setSingleLine(true);
         navDist.setEllipsize(android.text.TextUtils.TruncateAt.END);
         navTxt.addView(navDist, Ui.lpm(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, (int) (8 * S), 0, 0, 0));
-        navRemain = Ui.shadowText(c, "", TS_NAV_DIST, Palette.TX, false);
-        navRemain.setAlpha(0.7f);
+        navRemain = strokeText(c, "", TS_NAV_DIST, false, 0xD9F2F5F9);
         navRemain.setSingleLine(true);
         navRemain.setEllipsize(android.text.TextUtils.TruncateAt.END);
         navRemain.setVisibility(GONE);
@@ -286,23 +293,33 @@ public class NavZone extends FrameLayout {
     private boolean textLight;
 
     public void setTextLight(boolean light) {
-        if (light == textLight) return;
+        /* v1.0.2 方案 B：白字+深描边在任何壁纸上都成立，不再按壁纸亮度切字色。
+         * 方法保留（HomeActivity/信息页仍在调用），行为变为空操作。 */
         textLight = light;
-        applyTextTint();
     }
 
-    private void applyTextTint() {
-        int c = textLight ? 0xFF1B2430 : Palette.TX;
-        navAct.setTextColor(c);
-        navDist.setTextColor(c);
-        navRemain.setTextColor(c);
-        float r = textLight ? 2.5f : Palette.SHADOW_R;
-        float dy = textLight ? 1f : Palette.SHADOW_DY;
-        int sc = textLight ? 0x70FFFFFF : Palette.SHADOW_COLOR;
-        navAct.setShadowLayer(r, 0f, dy, sc);
-        navDist.setShadowLayer(r, 0f, dy, sc);
-        navRemain.setShadowLayer(r, 0f, dy, sc);
-        /* 转向图标不动：它外面有深色玻璃圆角底（navIconBox），任何壁纸上都有衬底。 */
+    /**
+     * 导航文字 = 白字 + 深色实心描边（v1.0.2 方案 B，用户拍板）。
+     *
+     * <p>演进史：v1.0.1 阴影 → v1.0.2 首版"去阴影+白框"被否 → C 方案"阴影+条带判色"
+     * 仍被反馈"糊、不直观" → 用户从网页对比里选定 B（Google Maps 标注风格）。
+     *
+     * <p>为什么 B 能根治：描边是**实心锐边**，没有阴影的光晕扩散；
+     * 深色轮廓提供与任何壁纸的对比，白色正文在任何背景上都亮；
+     * 不再需要按壁纸亮度切换字色（判色错误导致的"深字压暗底"问题一并消失）。
+     * 描边功率：主行 3px、副行 2px（设计空间），描边色 0xFF080C12。
+     */
+    private StrokeTextView strokeText(Context c, String s, float px, boolean bold, int fill) {
+        StrokeTextView t = new StrokeTextView(c);
+        t.setText(s);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
+        t.setTextColor(fill);
+        if (bold) t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setIncludeFontPadding(false);
+        /* 主行 38 号字墨高 47px（×1.5 物理），3px 描边视觉权重正好；
+         * 副行 21 号字较小，2px 描边不糊成团。 */
+        t.setStroke(0xFF080C12, bold ? 3f : 2f);
+        return t;
     }
 
     private int navState = ST_IDLE;

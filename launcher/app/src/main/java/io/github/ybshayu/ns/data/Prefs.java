@@ -287,6 +287,49 @@ public final class Prefs {
         sp.edit().putInt(K_MINIM_EXPAND, idx).apply();
     }
 
+    /* ---------- 快捷面板（卡片主页两侧上滑弹出的 2×2 四应用，与常用应用独立保存） ---------- */
+
+    private static final String K_QUICK_APPS = "quickApps";
+
+    /** 快捷面板的四个应用包名，固定 4 格顺序；空串 = 该格未设置。 */
+    public java.util.ArrayList<String> getQuickApps() {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        try {
+            JSONArray arr = new JSONArray(sp.getString(K_QUICK_APPS, "[]"));
+            for (int i = 0; i < arr.length() && out.size() < 4; i++) {
+                String p = arr.optString(i);
+                out.add(p == null ? "" : p);
+            }
+        } catch (Throwable ignored) {
+        }
+        while (out.size() < 4) out.add("");
+        return out;
+    }
+
+    public void setQuickApps(java.util.ArrayList<String> list) {
+        JSONArray arr = new JSONArray();
+        if (list != null) {
+            for (int i = 0; i < list.size() && i < 4; i++) {
+                String s = list.get(i);
+                arr.put(s == null ? "" : s);
+            }
+        }
+        sp.edit().putString(K_QUICK_APPS, arr.toString()).apply();
+    }
+
+    /* ---------- 锁定当前主页 ---------- */
+
+    private static final String K_HOME_LOCK = "homeLock";
+
+    /** 开启后左右滑动不再切换主页（设置里的主页入口仍可主动换）。 */
+    public boolean getHomeLock() {
+        return sp.getBoolean(K_HOME_LOCK, false);
+    }
+
+    public void setHomeLock(boolean on) {
+        sp.edit().putBoolean(K_HOME_LOCK, on).apply();
+    }
+
     /* ---------- 天气（高德官网接口，见 WeatherProvider） ---------- */
     private static final String K_WEA_MANUAL_ADCODE = "weaManualAdcode";
     private static final String K_WEA_MANUAL_NAME = "weaManualName";

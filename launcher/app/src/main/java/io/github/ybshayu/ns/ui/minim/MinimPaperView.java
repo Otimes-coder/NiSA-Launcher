@@ -38,7 +38,9 @@ public class MinimPaperView extends View {
      * 太阳与远山仍用 drawPath/drawCircle，能画就画，画不出也不影响底色。
      */
     private static final int SKY_DAY = 0xFFB4BFCE;
-    private static final int SKY_NIGHT = 0xFF141F33;
+    /* v1.0.2 第 7 项：夜从近黑蓝 #141F33 抬成深灰蓝 #1B2534
+     * （页面整体亮度抬一档、蓝味收敛，与卡片 #22-28 系同调）。 */
+    private static final int SKY_NIGHT = 0xFF1B2534;
 
     public MinimPaperView(Context c) {
         super(c);
@@ -97,7 +99,7 @@ public class MinimPaperView extends View {
         /* 弯月：亮圆 + 同色挖掉一块（挖色必须等于 SKY_NIGHT） */
         p.setColor(0xE6DFE8F5);
         cv.drawCircle(w * 0.7695f, h * 0.2014f, h * 0.0583f, p);
-        p.setColor(0xFF141F33);
+        p.setColor(SKY_NIGHT);
         cv.drawCircle(w * 0.7563f, h * 0.1833f, h * 0.0472f, p);
 
         /* 三颗星（原型 160/540/1120 x 90/80/60） */

@@ -39,14 +39,18 @@ public class SettingsPage extends Page {
 
         /** v2.4.4：导航信息显示开关变了，主页要立即生效。 */
         void onNavInfoChanged();
+        /** v1.0.2 第 6 项：主页锁定开关变了，Activity 立即生效。 */
+        void onHomeLockChanged();
         void onColorsChanged();
         void onWeatherCity(int adcode, String name);
         void onWeatherRefresh();
         void toast(String msg);
     }
 
-    /* 槽位 0：导航压暗；1：卡片页导航信息；2：信息页导航信息（v2.5.2 砍掉两个空壳开关） */
-    private final View[] switches = new View[3];
+    /* 槽位 0：导航压暗；1：卡片页导航信息；2：信息页导航信息；3：锁定当前主页（v1.0.2） */
+    private final View[] switches = new View[4];
+    /** v1.0.2 第 6 项：「锁定当前主页」行的副文字（实时显示当前主页样式）。 */
+    private TextView lockDesc;
 
     /* ---------- 色板（index 0 = 默认，用 v5 原色） ---------- */
     private static final int[] SWATCHES = {
@@ -139,6 +143,9 @@ public class SettingsPage extends Page {
                 Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         c1.addView(rowToggle(c, 2, "信息页显示导航信息", "同上，只影响信息页"),
                 Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        /* v1.0.2 第 6 项：锁定当前主页。开启后左右滑动不再切换主页；
+         * 副文字实时显示当前主页样式，用户仍可从设置里的入口主动更换。 */
+        c1.addView(lockRow(c), Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         c1.addView(link(c, "场景助手", "上车欢迎 · 下班回家…", 1));
         c1.addView(link(c, "壁纸", "昼夜双槽 · U 盘导入", 2));
         c1.addView(weatherRow(c));
@@ -475,6 +482,46 @@ public class SettingsPage extends Page {
         return box;
     }
 
+    /** v1.0.2 第 6 项：「锁定当前主页」行。开关同 rowToggle，但副文字要跟着主页变。 */
+    private View lockRow(Context c) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(2, 11, 2, 11);
+
+        LinearLayout texts = Ui.col(c);
+        texts.addView(Ui.text(c, "锁定当前主页", 14, Palette.TX, false));
+        lockDesc = Ui.text(c, "", 11, Palette.TX, false);
+        lockDesc.setAlpha(0.4f);
+        texts.addView(lockDesc, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT, 0, 0, 2, 0, 0));
+        r.addView(texts, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        switches[3] = toggle(c, false, new OnClickListener() {
+            public void onClick(View v) {
+                boolean on = !toggleOn(v);
+                setToggleState(v, on);
+                apply(3, on);
+            }
+        });
+        r.addView(switches[3], Ui.lp(46, 26));
+
+        FrameLayout box = Ui.frame(c);
+        box.addView(r, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        View line = new View(c);
+        line.setBackgroundColor(0x12FFFFFF);
+        box.addView(line, Ui.flpm(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, 0));
+        return box;
+    }
+
+    /** 由 Activity 在 bind 与主页切换时喂当前主页名。 */
+    public void refreshHomeLock(int homePageIndex) {
+        if (lockDesc != null) {
+            lockDesc.setText("当前：" + (homePageIndex == 0 ? "卡片式"
+                    : homePageIndex == 1 ? "信息式" : "极简模式"));
+        }
+    }
+
     private void apply(int which, boolean on) {
         if (prefs == null) return;
         switch (which) {
@@ -488,6 +535,11 @@ public class SettingsPage extends Page {
             case 2:
                 prefs.setNavInfoOn(1, on);
                 if (listener != null) listener.onNavInfoChanged();
+                break;
+            case 3:
+                /* v1.0.2 第 6 项：锁定当前主页。重启保留由 Prefs 落盘保证。 */
+                prefs.setHomeLock(on);
+                if (listener != null) listener.onHomeLockChanged();
                 break;
         }
         if (listener != null) {
@@ -1031,6 +1083,7 @@ public class SettingsPage extends Page {
         setToggleState(switches[0], p.getNavDim());
         setToggleState(switches[1], p.getNavInfoOn(0));
         setToggleState(switches[2], p.getNavInfoOn(1));
+        setToggleState(switches[3], p.getHomeLock());
         refreshSwatches();
         refreshCityChips();
     }

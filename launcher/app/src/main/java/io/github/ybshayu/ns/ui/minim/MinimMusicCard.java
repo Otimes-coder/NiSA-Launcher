@@ -69,7 +69,7 @@ public class MinimMusicCard extends RoundedCard {
         setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 io.github.ybshayu.ns.ui.minim.MinimSkin.night()
-                        ? new int[]{0xFF1E283C, 0xFF242E42}
+                        ? new int[]{0xFF202A38, 0xFF263140}
                         : new int[]{0xFFFFFFFF, 0xFFFBFAFA}));
         MinimSkin.tintCardBg(this);   // v2.8.2 昼间雾灰
 

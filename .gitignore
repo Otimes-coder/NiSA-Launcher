@@ -39,3 +39,14 @@ tools/node_modules/
 tools/package.json
 tools/package-lock.json
 tools/_readme_preview.js
+
+# 小红书推文素材(不入库)
+_xhs/
+_xhs_video/
+
+# 导航文字方案对比网页/截图（本地素材，不入库）
+_nav_demo/
+
+# 视频素材总览（本地素材，不入库）
+_素材总览/
+_素材总览.zip

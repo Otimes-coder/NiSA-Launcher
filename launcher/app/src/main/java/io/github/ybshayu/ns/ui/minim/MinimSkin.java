@@ -42,16 +42,23 @@ public final class MinimSkin {
 
     /* ---------- 文字 ---------- */
 
+    /*
+     * v1.0.2 第 7 项：极简页昼夜配色定稿。
+     * 昼 = 柔和雾灰（v2.8.2 的 #D8DFE6 乘色 + 雾白面板保持不变）；
+     * 夜 = 深灰蓝（原 #141B27 近黑蓝抬到 #202A38 一带的灰蓝，卡片/纸底同步）。
+     * 只改页面配色与视觉亮度，沿用原昼夜判断，不加任何屏幕亮度调节。
+     */
+
     public static int tx() {
         return night() ? 0xFFF2F5F9 : 0xFF232D3B;
     }
 
     public static int tx2() {
-        return night() ? 0xFF9EA8B8 : 0xFF5A6577;
+        return night() ? 0xFFA2ADBD : 0xFF5A6577;
     }
 
     public static int tx3() {
-        return night() ? 0xFF5F6B7D : 0xFF8B96A6;
+        return night() ? 0xFF6A7587 : 0xFF8B96A6;
     }
 
     public static int lyric() {
@@ -85,7 +92,7 @@ public final class MinimSkin {
      * 才有「玻璃浮在壁纸上」的层次，而不是一块死白的板子。
      */
     public static int panelFill() {
-        return night() ? 0xD91A2230 : 0xD1E4EAF2;
+        return night() ? 0xD9202A38 : 0xD1E4EAF2;
     }
 
     public static int panelBrd() {

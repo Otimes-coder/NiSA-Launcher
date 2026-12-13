@@ -58,6 +58,11 @@ public class AppsPage extends Page implements AppRepo.Listener {
     private Runnable uninstallAutoHide;
     private String filter = "";
 
+    /* v1.0.2 第 2 项：应用分类。0 全部 / 1 用户应用 / 2 系统应用，默认全部。
+     * 判定走 AppRepo.Entry.system（PackageManager 的 FLAG_SYSTEM），系统预装
+     * 应用商店更新过后 flag 仍是 system，天然满足"更新过仍归系统应用"。 */
+    private int category = 0;
+
     /* v2.5.2：视口底边渐隐（还有内容就显示，滚到底淡出）。 */
     private ScrollView svScroll;
     private View svFade;
@@ -138,6 +143,48 @@ public class AppsPage extends Page implements AppRepo.Listener {
         buildGrid();
         buildArrangeBar();
         buildArrangeFab();
+        buildCategoryRow();
+    }
+
+    /* ---------- v1.0.2 第 2 项：分类行（全部/用户应用/系统应用） ---------- */
+
+    private void buildCategoryRow() {
+        Context c = getContext();
+        LinearLayout row = Ui.row(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        String[] names = {"全部", "用户应用", "系统应用"};
+        for (int i = 0; i < names.length; i++) {
+            final int idx = i;
+            TextView chip = Ui.text(c, names[i], 14, Palette.TX, true);
+            chip.setTag("cat" + i);
+            chip.setPadding(20, 9, 20, 9);
+            chip.setOnClickListener(new OnClickListener() {
+                public void onClick(View v) {
+                    if (category == idx) return;
+                    category = idx;
+                    paintCategoryChips();
+                    buildGrid();
+                }
+            });
+            row.addView(chip, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                    LayoutParams.WRAP_CONTENT, 0, i == 0 ? 0 : 10, 0, 0, 0));
+        }
+        row.addView(Ui.spacer(c));
+        body.addView(row, 0, Ui.lpm(LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT, 0, 0, 0, 8, 0));
+        paintCategoryChips();
+    }
+
+    /** 选中芯片高亮（与 arrangeFab 同款玻璃底语言）。 */
+    private void paintCategoryChips() {
+        for (int i = 0; i < 3; i++) {
+            View v = findViewWithTag("cat" + i);
+            if (v == null) continue;
+            boolean on = category == i;
+            v.setBackground(Ui.glass(15f, on ? 0xFF2E6BF0 : 0x1FFFFFFF,
+                    on ? 0x802E6BF0 : 0x33FFFFFF));
+            v.setAlpha(on ? 1f : 0.75f);
+        }
     }
 
     public void setListener(Listener l) {
@@ -174,7 +221,11 @@ public class AppsPage extends Page implements AppRepo.Listener {
         List<String> hidden = prefs != null ? prefs.getHiddenApps() : new ArrayList<String>();
         List<AppRepo.Entry> visible = new ArrayList<AppRepo.Entry>();
         for (AppRepo.Entry e : all) {
-            if (!hidden.contains(e.pkg)) visible.add(e);
+            if (hidden.contains(e.pkg)) continue;
+            /* v1.0.2 第 2 项：分类过滤（沿用隐藏/排序/常用设置——都作用在它前面）。 */
+            if (category == 1 && e.system) continue;
+            if (category == 2 && !e.system) continue;
+            visible.add(e);
         }
         sortByOrder(visible, prefs != null ? prefs.getAppOrder() : null);
 
@@ -188,12 +239,22 @@ public class AppsPage extends Page implements AppRepo.Listener {
             }
         }
 
-        setChip("共 " + visible.size() + " 个应用 · 点按打开 · 长按卸载");
+        /* v1.0.2 第 2 项：副标带上当前分类（隐藏数对"全部"才有意义，分类下省略）。 */
+        if (category == 0 && hidden.size() > 0) {
+            setChip("共 " + visible.size() + " 个应用 · 已隐藏 " + hidden.size() + " 个");
+        } else {
+            setChip((category == 1 ? "用户应用 " : category == 2 ? "系统应用 " : "")
+                    + "共 " + visible.size() + " 个 · 点按打开 · 长按卸载");
+        }
         updateArrangeBar();
         if (shown.isEmpty()) {
             String msg;
             if (filter.length() > 0) {
                 msg = "没有匹配的应用";
+            } else if (category == 1) {
+                msg = "没有用户应用";
+            } else if (category == 2) {
+                msg = "没有系统应用";
             } else if (hidden.size() > 0) {
                 msg = "应用都被隐藏了 · 点右下角「编辑」，再用顶部「已隐藏」恢复";
             } else {

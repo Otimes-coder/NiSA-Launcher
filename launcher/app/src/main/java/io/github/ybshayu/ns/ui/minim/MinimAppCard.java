@@ -93,7 +93,7 @@ public class MinimAppCard extends RoundedCard implements AppRepo.Listener {
         setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 io.github.ybshayu.ns.ui.minim.MinimSkin.night()
-                        ? new int[]{0xFF1E283C, 0xFF242E42}
+                        ? new int[]{0xFF202A38, 0xFF263140}
                         : new int[]{0xFFFFFFFF, 0xFFFBFAFA}));
         MinimSkin.tintCardBg(this);   // v2.8.2 昼间雾灰
 
@@ -220,11 +220,17 @@ public class MinimAppCard extends RoundedCard implements AppRepo.Listener {
         if (c == cols && Math.abs(sc - (exp ? 1.22f : 1f)) < 0.01f) return;
         sc = exp ? 1.22f : 1f;
         cols = c;
-        temp.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 84 * sc);
-        date.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 28 * sc);
-        clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 96 * sc);
-        location.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18 * sc);
-        rebuild();
+        /* v1.0.2 第 5 项：展开时**所有文字保持原字号**（规范：保持适合现有高度的字号）。
+         * 首版只放大了时钟（96→117），实机截图确认日期行"12月12日 周六 北京"被直接
+         * 挤没（m4 展开态只剩时间和天气）。时钟本身已占满时间块，放大即吃掉日期。 */
+        /* v1.0.2 第 5 项：展开会改列数与卡宽，此刻 pager.getWidth() 还是旧值，
+         * 直接 rebuild 会拿旧宽摆 3 列（收起后又拿新宽摆 2 列），两次都错位；
+         * post 到下一帧等布局算完再建。空白网格 = 这条时序 + onShown 兜底漏判。 */
+        post(new Runnable() {
+            public void run() {
+                rebuild();
+            }
+        });
     }
 
     /** 天气刷新（HomeScreen.updateWeather 驱动）。 */
@@ -281,6 +287,21 @@ public class MinimAppCard extends RoundedCard implements AppRepo.Listener {
                 || builtW != pager.getWidth() || builtH != pager.getHeight()
                 || builtAppKey == null || !builtAppKey.equals(appKey(ordered()))) {
             rebuild();
+        }
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        /* v1.0.2 第 5 项：换槽/展开导致卡片尺寸变化时按新尺寸重建网格。
+         * post 到下一帧而不是在 layout 回调里直接增删子 View，
+         * 避免布局过程中 requestLayout 的新一轮时序问题（空白网格的来源之一）。 */
+        if (w > 0 && h > 0 && (w != builtW || h != builtH) && isAttachedToWindow()) {
+            post(new Runnable() {
+                public void run() {
+                    rebuild();
+                }
+            });
         }
     }
 
@@ -442,12 +463,6 @@ public class MinimAppCard extends RoundedCard implements AppRepo.Listener {
         t.setMaxWidth(Math.max(40, tileW - 14));
         box.addView(t, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 0, 6, 0, 0));
         return box;
-    }
-
-    @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        if (w != builtW || h != builtH) rebuild();
     }
 
     /**

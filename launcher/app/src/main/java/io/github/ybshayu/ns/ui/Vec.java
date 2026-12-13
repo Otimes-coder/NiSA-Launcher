@@ -37,6 +37,32 @@ public final class Vec {
         return bmp;
     }
 
+    /**
+     * v1.0.2 第 4 项：把任意坐标系（如 50×50）的 path 等比缩放铺满 size×size 再渲染，
+     * 边缘留 <b>inset</b> px 的呼吸位。红绿灯圆原本用 50 空间 path 直接画在 40px
+     * 位图上——坐标超界 25%，右侧/底部被硬裁掉一道（规范第 4 项"显示不完整"）。
+     */
+    public static Bitmap bitmapFit(String d, int size, int color, float viewBox,
+                                   float inset, boolean fill) {
+        Path p = PathParser.parse(d);
+        float scale = (size - inset * 2f) / viewBox;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setScale(scale, scale);
+        m.postTranslate(inset, inset);
+        p.transform(m);
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bmp);
+        Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pt.setColor(color);
+        pt.setStyle(fill ? Paint.Style.FILL : Paint.Style.STROKE);
+        if (!fill) {
+            pt.setStrokeCap(Paint.Cap.ROUND);
+            pt.setStrokeJoin(Paint.Join.ROUND);
+        }
+        cv.drawPath(p, pt);
+        return bmp;
+    }
+
     /** 描边风格(与 IconPaths 网格一致)。 */
     public static Bitmap stroked(String d, int size, int color) {
         return bitmap(d, size, color, 1.7f, false);

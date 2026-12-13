@@ -69,6 +69,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     private TextView toast;
     /* v2.1.1：超速边缘红光层（纯显示，见 EdgeFlashView）。 */
     private io.github.ybshayu.ns.ui.EdgeFlashView edgeFlash;
+    /* v1.0.2 规范第 1 项：卡片主页两侧上滑弹出的四应用快捷面板（挂 stage，toast 之下）。 */
+    private io.github.ybshayu.ns.ui.home.QuickPanel quickPanel;
 
     /* Dock 几何：内页常驻，所以放在 Activity 的 stage 层（页面之上、toast 之下）。
      * 内页底部要给 Dock 让出位置，见 ui/page/Page 的 wrap 内边距。 */
@@ -189,6 +191,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     private boolean topBright;
     /** 当前壁纸顶部带 P95 亮度（0~255，未叠加压暗的原始值）。 */
     private double topLum;
+    /** v1.0.2 第 3 项：导航条带（文字所在区域）采样结果，换壁纸时重算并缓存。 */
+    private boolean navBandLum;
     /** v2.6.0：导航压暗层 / 死区提亮层（都在壁纸之上、内容之下）。 */
     private View navDimLayer;
     private boolean navDimShown;
@@ -610,12 +614,16 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
             public void onPageChanged(int index) {
                 prefs.setHomePage(index);
+                /* v1.0.2：面板只属于卡片页；主页间切换（顶栏长按等路径）也收起 */
+                if (quickPanel != null && quickPanel.isShowing()) quickPanel.dismiss();
                 /* v2.3.8：Dock 显隐统一走 updateDockVisibility()。
                  * 注意这里收到的 index 是**主页序号 0/1/2**（卡片页/信息页/极简页），
                  * 不是内页索引 —— v2.3.3 曾误用 `index >= 0`，导致滑一次冒一次 Dock。 */
                 updateDockVisibility();
                 /* v2.2.0：极简页昼间是浅色纸底，顶栏文字要转深色。 */
                 updateTopbarTheme();
+                /* v1.0.2 第 6 项：设置页锁定行的副文字跟随当前主页。 */
+                refreshHomeLockDesc();
                 /* v1.9.29：切页不再弹 toast。立即刷新，目标页第一帧就是完整数据。 */
                 updateClock();
                 refresh();
@@ -639,6 +647,21 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         /* v2.1.1：超速边缘红光层——盖在 Dock 之上、toast 之下，纯显示、不拦截触摸。 */
         edgeFlash = new io.github.ybshayu.ns.ui.EdgeFlashView(this);
         stage.addView(edgeFlash, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        /* v1.0.2 第 1 项：快捷面板——卡片主页两侧上滑唤出，GONE 时不拦任何触摸；
+         * 挂在 edgeFlash 之上、toast 之下，收起那次点击由它自己的 scrim 消费。 */
+        quickPanel = new io.github.ybshayu.ns.ui.home.QuickPanel(this, appRepo, prefs);
+        quickPanel.setListener(new io.github.ybshayu.ns.ui.home.QuickPanel.Listener() {
+            public void onQuickApp(String pkg, String label) {
+                launchPkg(pkg, label);
+            }
+
+            public void onQuickPick(int slot) {
+                quickPanel.openPick(slot);
+            }
+        });
+        stage.addView(quickPanel, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         /* toast */
@@ -748,6 +771,12 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         sp.bind(prefs);
 
         stp.bind(prefs);
+        /* v1.0.2 第 6 项：锁定行副文字首次填充（构造期 home 尚未建好，只能延后）。 */
+        stp.post(new Runnable() {
+            public void run() {
+                refreshHomeLockDesc();
+            }
+        });
         stp.setListener(new SettingsPage.Listener() {
             public void onColorsChanged() {
                 applyColors();
@@ -757,6 +786,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
             public void onNavInfoChanged() {
                 if (home != null) home.applyNavInfoSwitches();
                 refresh();
+            }
+
+            /** v1.0.2 第 6 项：主页锁定开关变化即刻生效。 */
+            public void onHomeLockChanged() {
+                refreshHomeLockDesc();
             }
 
             public void onOpenPage(int which) {
@@ -822,6 +856,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
     private void showPage(int index) {
         current = index;
+        /* 快捷面板只属于首页：进内页/回首页都收起，scrim 不残留挡触摸 */
+        if (quickPanel != null && quickPanel.isShowing()) quickPanel.dismiss();
         for (int i = 0; i < pages.length; i++) {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
@@ -983,6 +1019,42 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         }
     }
 
+    /**
+     * v1.0.2 第 3 项：按**导航文字所在区域**（设计坐标 x 347~1254、y 68~204 的导航条带）
+     * 采样壁纸亮度，决定主/副导航文字用浅色还是深色。
+     *
+     * <p>与顶栏采样的差别：顶栏只看最上面 72px；导航大字压在 y 68~204 的中部条带上，
+     * 明暗混杂壁纸经常"上暗下亮"，用顶栏结果判导航字会判反。缓存进 navBandLum，
+     * 只在壁纸变化（applyWallpaper）时重算一次——滚动/布局不触发重复运算。
+     *
+     * @return true = 条带偏亮，导航文字应用深色
+     */
+    private boolean navBandBright(Bitmap bmp) {
+        if (bmp == null || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) return false;
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        /* 设计坐标 1280×720 → 位图比例。导航条带与第二行车道/电子眼都在上半屏，
+         * 用同一份结果（规范：主副导航文字一起判）。 */
+        int x0 = (int) (w * 347f / 1280f), x1 = (int) (w * 1254f / 1280f);
+        int y0 = (int) (h * 68f / 720f), y1 = (int) (h * 220f / 720f);
+        int stepX = Math.max(1, (x1 - x0) / 48), stepY = Math.max(1, (y1 - y0) / 12);
+        double[] vals = new double[600];
+        int n = 0;
+        for (int y = y0; y < y1 && n < vals.length; y += stepY) {
+            for (int x = x0; x < x1 && n < vals.length; x += stepX) {
+                int c = bmp.getPixel(x, y);
+                vals[n++] = 0.2126 * ((c >> 16) & 0xFF)
+                        + 0.7152 * ((c >> 8) & 0xFF)
+                        + 0.0722 * (c & 0xFF);
+            }
+        }
+        if (n == 0) return false;
+        /* P95：文字可能正好压在条带最亮的一小块上，均值会被大片暗区拉低。 */
+        java.util.Arrays.sort(vals, 0, n);
+        double p95 = vals[Math.min(n - 1, (int) (n * 0.95))];
+        double seen = wallpaper.isCustom() ? p95 * CUSTOM_SCRIM : p95;
+        return seen > DARK_TEXT_V;
+    }
+
     private void updateTopbarTheme() {
         if (statusBar == null) return;
         statusBar.setActive(current);
@@ -999,8 +1071,9 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
          * 不再"按亮度猜字色"（猜错一次就是深字糊在深底上，用户看到的就是这个）。 */
         statusBar.setLightMode(minim && !night);
         statusBar.setNight(night);
-        /* 导航区大字仍直接压壁纸、没有补黑，所以按 128 分界线切深浅（左白右深）。 */
-        if (home != null) home.setNavTextLight(topBright);
+        /* v1.0.2 第 3 项：导航区大字改按**导航条带**自身的亮度分流（缓存值）。
+         * 原来复用顶栏采样——明暗混杂壁纸上"上暗下亮"时会判反。 */
+        if (home != null) home.setNavTextLight(navBandLum);
     }
 
     /* ================= 数据刷新 ================= */
@@ -1280,6 +1353,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
         /* v2.6.1：亮度采样必须放在解码**之后**（位图 null 时会永远按"暗壁纸"判）。 */
         applyTopLuma(hasCustom ? topBandV(custom) : 0);
+        /* v1.0.2 第 3 项：导航条带亮度单独采样并缓存——换壁纸/昼夜切换才重算。 */
+        navBandLum = hasCustom ? navBandBright(custom) : false;
         updateTopbarTheme();   // 导航区大字立刻跟上
     }
 
@@ -1418,6 +1493,18 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
      * 翻页手势（对齐 参考桌面）：内页之间左右滑切换。首页不启用——首页的应用卡
      * 本身就是横向滑动的，再叠翻页会打架。 */
 
+    /** v1.0.2 第 6 项：锁定当前主页开启时，首页左右滑动不再切换主页。 */
+    private boolean homeLocked() {
+        return prefs != null && prefs.getHomeLock();
+    }
+
+    /** v1.0.2 第 6 项：设置页锁定行的"当前：xx"副文字。 */
+    private void refreshHomeLockDesc() {
+        if (pages[PAGE_SETTINGS] instanceof SettingsPage && home != null) {
+            ((SettingsPage) pages[PAGE_SETTINGS]).refreshHomeLock(home.pageIndex());
+        }
+    }
+
     private static final int EDGE_PX = 48;     // 屏幕坐标下的边缘触发带
     private static final int SWIPE_MIN = 90;   // 触发所需的最小横向位移
 
@@ -1436,6 +1523,13 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     private boolean downOnDock;
     /** 手势用的屏幕宽度（阈值都按它的比例算），见 dispatchTouchEvent 里的说明。 */
     private float gestureW;
+    /* v1.0.2 第 1 项：两侧上滑快捷面板。起点落在左右两侧加宽触发带（设计宽 15%）
+     * 内、竖向主导上滑超过屏高 14% 就弹出面板。与翻页/边缘横滑靠方向支配互斥，
+     * 不存在同一手势两条件同时满足的歧义态。 */
+    private boolean quickFired;
+    private static final float QUICK_BAND_FRAC = 0.15f;   // 触发带 = 屏宽 15%
+    private static final float QUICK_DY_FRAC = 0.14f;     // 上滑距离 = 屏高 14%
+    private static final float QUICK_H = 720f;            // 设计高（竖向阈值分母）
 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
@@ -1446,6 +1540,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 edgeSide = 0;
                 edgeFired = false;
                 pageFired = false;
+                quickFired = false;
                 pageDownX = ev.getX();
                 pageDownY = ev.getY();
                 rawDownX = ev.getRawX();
@@ -1490,6 +1585,27 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 }
                 break;
             case android.view.MotionEvent.ACTION_MOVE:
+                /* ---- v1.0.2 第 1 项：两侧上滑 = 快捷面板（优先于翻页判定）----
+                 * 起点在左右两侧 15% 触发带内 + 上滑主导 + 位移超屏高 14% 才触发。
+                 * 只在首页（current < 0）生效，**卡片页与信息页**都支持（v1.0.2 补，
+                 * 用户要求两页手势与范围一致）；极简页不启用。翻页是横滑主导、
+                 * 边缘手势是横向内向滑，方向支配三者互斥。面板已开着时再上滑不重复触发。 */
+                if (!quickFired && !edgeFired && !pageFired && edgeSide == 0
+                        && current < 0
+                        && (home.pageIndex() == 0 || home.pageIndex() == 1)
+                        && (quickPanel == null || !quickPanel.isShowing())) {
+                    float qdx = ev.getX() - pageDownX;
+                    float qdy = ev.getY() - pageDownY;
+                    float band = gestureW > 0 ? gestureW * QUICK_BAND_FRAC : 0;
+                    float dyNeed = QUICK_H * QUICK_DY_FRAC;
+                    boolean inBand = pageDownX <= band || pageDownX >= gestureW - band;
+                    if (inBand && qdy < -dyNeed && Math.abs(qdy) > Math.abs(qdx) * 1.5f
+                            && !home.isPickingUpCard()) {
+                        quickFired = true;
+                        quickPanel.show(pageDownX <= band ? 1 : 2);
+                        return true;
+                    }
+                }
                 /* 首次位移时定边缘手势：起点在坐标范围最左/最右一小条内才算。
                  * 用绝对值 6 而不是比例——实测 MIUI + ScalingRoot 会把坐标大幅
                  * 压缩（屏幕 x=300 → 收到 23，约 13 倍），比例阈值（哪怕 6%）
@@ -1515,6 +1631,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 } else if (current < 0 && !pageFired && edgeSide == 0 && !downOnDock
                         && !home.isPickingUpCard()) {
                     /* 首页：左右滑 = 在两套主页布局之间切换（v1.7.0 双主页）。
+                     * v1.0.2 第 6 项：设置里开启「锁定当前主页」后不再切换，
+                     * 用户仍可以从设置里的入口主动换样式。锁定重启保留（Prefs 落盘）。
                      * 手势放在 Activity 的 dispatchTouchEvent 里做，而不是
                      * HomeScreen 的 onInterceptTouchEvent——后者会被子 View
                      * （尤其是 信息页那片铺满的 NavPanels）挡住收不到事件，
@@ -1530,7 +1648,9 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                     float need = gestureW > 0 ? gestureW * 0.10f : SWIPE_MIN;
                     int swipeDir = dx < 0 ? -1 : 1;
                     if (Math.abs(dx) > need && Math.abs(dx) > Math.abs(dy) * 1.6f
-                            && !home.canSwipeAppsAt(rawDownX, swipeDir)) {
+                            && !home.canSwipeAppsAt(rawDownX, swipeDir)
+                            && !homeLocked()
+                            && (quickPanel == null || !quickPanel.isShowing())) {
                         pageFired = true;
                         /* v1.9.16：三页循环——左滑下一页、右滑上一页，两端自动绕回。 */
                         int np = (home.pageIndex() + (dx < 0 ? 1 : -1) + 3) % 3;
@@ -1552,10 +1672,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 break;
             case android.view.MotionEvent.ACTION_UP:
             case android.view.MotionEvent.ACTION_CANCEL:
-                boolean eaten = edgeFired || pageFired;
+                boolean eaten = edgeFired || pageFired || quickFired;
                 edgeSide = 0;
                 edgeFired = false;
                 pageFired = false;
+                quickFired = false;
                 if (eaten) return true;
                 break;
             default:
