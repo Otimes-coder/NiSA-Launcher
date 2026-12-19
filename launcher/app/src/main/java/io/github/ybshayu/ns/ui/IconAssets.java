@@ -7,16 +7,14 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * 位图资源表：转向箭头 + 车道箭头（v1.7.3，与 参考桌面 的 NavIcons 同一方案）。
+ * 位图资源表：转向箭头与车道箭头。
  *
- * <p><b>转向箭头</b>：用 `hud_sou1..hud_sou28` 位图（参考桌面桌面那套白色 140×140 线性图标），
- * 按高德的 ICON 值一一对应（ICON K → hud_souK）。参考桌面用实车验证过这张表
- * （v2.5.1 视觉复核 8/8 对得上：2=左转…9=直行、15=终点旗），比自己画 SVG 可靠。
+ * <p><b>转向箭头</b>：使用项目内置的 `hud_sou1..hud_sou28` 位图，
+ * 按兼容协议中的 ICON 值一一对应（ICON K → hud_souK）。
  *
- * <p><b>车道箭头</b>：`land_0..land_83`，与 `drive_way_lane_Back_icon` 1:1。
- * 关键点（参考桌面 v3.5.6 的结论）：**图标自带的颜色在壁纸上几乎看不见**，
- * 所以要用 SRC_IN 染色——普通车道染亮白、推荐车道染参考桌面红；形状和抗锯齿不受影响。
- * 注意**不要再叠 alpha**，否则普通车道会灰蒙蒙的（参考桌面只靠颜色区分）。
+ * <p><b>车道箭头</b>：使用 `land_0..land_83`，与 `drive_way_lane_Back_icon` 一一对应。
+ * 图标自带颜色在复杂壁纸上不易辨认，因此运行时按用途重着色；形状与抗锯齿保持不变。
+ * 普通和推荐车道通过颜色区分，不再额外叠加 alpha。
  */
 public final class IconAssets {
 
@@ -64,20 +62,19 @@ public final class IconAssets {
         try {
             return io.github.ybshayu.ns.R.drawable.class.getField("land_" + i).getInt(null);
         } catch (Throwable t) {
-            return io.github.ybshayu.ns.R.drawable.land_0;
+            return 0;
         }
     }
 
-    /** backIcon 超出范围时回落直行。 */
+    /** backIcon 无效或资源缺失时返回 0，交给车道组件显示未知占位。 */
     public static int lane(int backIcon) {
         if (backIcon >= 0 && backIcon < LANE.length) return LANE[backIcon];
-        return LANE[0];
+        return 0;
     }
 
-    /* ---------- 环岛出口图标（参考桌面 hud_dn / hud_ds，v1.9.11） ----------
-     * 参考桌面 manage/s/c.java 的映射：turnType 11/12 → hud_dn[出口-1]（逆时针环岛），
-     * 17/18 → hud_ds[出口-1]（顺时针）；图标里自带"第 N 出口"的数字。
-     * 出口号来自高德 10001 的 ROUNG_ABOUT_NUM（参考桌面同样读这个字段）。 */
+    /* ---------- 环岛出口图标（v1.9.11） ----------
+     * turnType 11/12 表示逆时针环岛，17/18 表示顺时针；
+     * 出口号来自兼容协议中的 ROUNG_ABOUT_NUM。 */
 
     /**
      * 环岛出口图已改 RoundaboutPainter 绘制（三页同源）；
@@ -95,10 +92,10 @@ public final class IconAssets {
         }
     }
 
-    /* ---------- 推荐车道样式识别（参考桌面 v3.5.6/v3.5.7 同款） ----------
-     * 参考桌面那套 land 图标把状态画进了图里：红色系=推荐样式，深蓝灰=普通。
+    /* ---------- 推荐车道样式识别 ----------
+     * 部分 land 图标用红色系表示推荐、深蓝灰表示普通。
      * 这里在**后台线程**扫一遍（每张 <1KB），扫完前一律返回 false（先按普通色渲染）。
-     * 参考桌面踩过的坑：在主线程懒加载扫描会让车机卡 8~10 秒并触发看门狗，所以必须预热。 */
+     * 在主线程懒加载扫描会让车机卡 8~10 秒并触发看门狗，所以必须预热。 */
 
     private static boolean[] recStyle;
     private static volatile boolean recStyleReady;
@@ -118,7 +115,7 @@ public final class IconAssets {
         return recStyleReady;
     }
 
-    /** 这张图本身是不是参考桌面的"推荐"红样式；扫描没完成前返回 false。 */
+    /** 这张图本身是否使用推荐红样式；扫描没完成前返回 false。 */
     public static boolean isRecommendedStyle(int backIcon) {
         if (!recStyleReady) return false;
         return backIcon >= 0 && backIcon < LANE.length && recStyle[backIcon];

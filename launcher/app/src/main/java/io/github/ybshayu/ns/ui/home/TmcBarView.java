@@ -9,7 +9,7 @@ import android.graphics.Typeface;
 import io.github.ybshayu.ns.ui.Palette;
 
 /**
- * 路况条（v1.7.4，对齐 参考桌面 的 TmcBarView）。
+ * 路况条（v1.7.4）。
  *
  * <p>13011 TMC 各段按比例画成一条彩色带。**状态语义按高德自己的定义**：
  * <pre>
@@ -19,12 +19,11 @@ import io.github.ybshayu.ns.ui.Palette;
  *          3 = 拥堵 → 红
  *          4 = 严重拥堵 → 深红 #8B1A1A
  * </pre>
- * 依据：高德车机版资源 array/trafficInfoAttr = ["未知状态","畅通","有缓行","有拥堵","严重拥堵"]
- * （5 项正好是 status 0..4）；参考桌面的六色表 0蓝/1绿/2黄/3橙/4玫红 也一致。
- * ⚠️ v1.7.3–v1.9.10 曾按参考桌面写成 1=缓行/2=拥堵，**整体错了一位**，v1.9.11 已纠正。
+ * 5 项依次对应 status 0..4。⚠️ v1.7.3–v1.9.10 曾写成 1=缓行/2=拥堵，
+ * **整体错了一位**，v1.9.11 已纠正。
  *
- * <p>条子下方还有一行提示文字（参考桌面的 tmcTip）：`剩余距离 · 前方拥堵`。
- * 条子按 参考桌面的做法**顶部对齐**（barH = 高度 40%），提示文字贴底居中。
+ * <p>条子下方还有一行提示文字：`剩余距离 · 前方拥堵`。
+ * 条子**顶部对齐**（barH = 高度 40%），提示文字贴底居中。
  */
 public class TmcBarView extends android.view.View {
 
@@ -63,7 +62,7 @@ public class TmcBarView extends android.view.View {
         float w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
 
-        // 参考桌面：条子占高度 40%，顶部对齐，段与段之间留 2px 缝
+        // 条子占高度 40%，顶部对齐，段与段之间留 2px 缝
         float barH = Math.max(8f, h * 0.40f);
         float x = 0f;
         int n = Math.min(states.length, ratios.length);
@@ -79,7 +78,7 @@ public class TmcBarView extends android.view.View {
         }
         paint.setAlpha(255);
 
-        // 参考桌面：条子下方一行提示（居中、贴底）
+        // 条子下方一行提示（居中、贴底）
         if (tip.length() > 0) {
             paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.CENTER);

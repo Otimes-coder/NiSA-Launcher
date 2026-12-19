@@ -10,9 +10,8 @@ import android.os.Bundle;
  * 车头航向（度，正北 0、顺时针），供极简页指南针使用。
  *
  * <p>为什么需要它：高德 10001 帧里的 {@code CAR_DIRECTION} 在实际车机/模拟导航里
- * **经常不带**（实测全程为 -1），只靠它指南针会永远指北。参考桌面桌面的指南针来自
- * 它自己的 GPS 服务（{@code manage/r/q}），这里用系统 {@link LocationManager}
- * 做同样的事：取 GPS 定位的 bearing。
+ * **经常不带**（实测全程为 -1），只靠它指南针会永远指北。这里使用系统
+ * {@link LocationManager} 获取 GPS 定位的 bearing。
  *
  * <p>只在 Activity 可见时注册（{@link #start}/{@link #stop}），1 秒一次、不要求位移。
  * 没有 GPS 或没定位时 {@link #bearing()} 返回 -1，调用方回落到高德字段/正北。

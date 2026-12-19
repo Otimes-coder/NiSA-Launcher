@@ -25,7 +25,7 @@ import java.util.Set;
 /**
  * 应用卡（规范 §7）：横向滑动浏览应用，点"全部 ›"进抽屉。
  *
- * 排序对齐 参考桌面 的 Dock 图钉：用户在应用页长按「设为常用」的应用排在最前
+ * 排序规则：用户在应用页长按「设为常用」的应用排在最前
  * （按固定顺序），其余跟随。没固定过就用规范 §12 的四个核心应用打头。
  */
 public class AppCard extends FrameLayout implements AppRepo.Listener {
@@ -39,12 +39,15 @@ public class AppCard extends FrameLayout implements AppRepo.Listener {
     private static final String[] DEFAULT_FAV = {
             "com.autonavi.amapauto", "cn.kuwo.kwmusiccar",
             "com.iflytek.cutefly.speechclient", "com.hsae.d531mc.airconditioner"};
+    private static final int MAX_ITEM_WIDTH = 108;
 
     private final LinearLayout strip;
     /** 应用条的横向滚动容器——v2.9.2 翻页手势让路要用它判定"能不能继续滑"。 */
     private final HorizontalScrollView hs;
     private final AppRepo repo;
     private final Prefs prefs;
+    private int itemWidth = MAX_ITEM_WIDTH;
+    private int pendingFirstItem = -1;
 
     private Listener listener;
 
@@ -61,7 +64,24 @@ public class AppCard extends FrameLayout implements AppRepo.Listener {
         /* v2.0.0：按用户要求去掉“应用”标题行（含“常用 · 全部 ›”文字区），
          * 应用抽屉入口仍在底部 Dock 的“应用”按钮。 */
 
-        hs = new HorizontalScrollView(c);
+        hs = new HorizontalScrollView(c) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    resizeItems(MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight());
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                if (pendingFirstItem >= 0) {
+                    scrollTo(pendingFirstItem * itemWidth, 0);
+                    pendingFirstItem = -1;
+                }
+            }
+        };
         hs.setHorizontalScrollBarEnabled(false);
         hs.setOverScrollMode(OVER_SCROLL_NEVER);
         strip = Ui.row(c);
@@ -117,6 +137,20 @@ public class AppCard extends FrameLayout implements AppRepo.Listener {
         build();
     }
 
+    private void resizeItems(int width) {
+        if (width < 2) return;
+        int nextWidth = Math.min(MAX_ITEM_WIDTH, width / 2);
+        if (nextWidth == itemWidth) return;
+        pendingFirstItem = hs.getScrollX() / itemWidth;
+        itemWidth = nextWidth;
+        for (int index = 0; index < strip.getChildCount(); index++) {
+            View item = strip.getChildAt(index);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) item.getLayoutParams();
+            params.width = itemWidth;
+            item.setLayoutParams(params);
+        }
+    }
+
     private void build() {
         strip.removeAllViews();
         Context c = getContext();
@@ -150,7 +184,7 @@ public class AppCard extends FrameLayout implements AppRepo.Listener {
         LinearLayout box = Ui.col(c);
         box.setGravity(Gravity.CENTER);
         box.setPadding(4, 10, 4, 10);
-        box.setMinimumWidth(108);
+        box.setLayoutParams(Ui.lp(itemWidth, LayoutParams.WRAP_CONTENT));
         box.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 if (listener != null) listener.onApp(e);
@@ -174,7 +208,8 @@ public class AppCard extends FrameLayout implements AppRepo.Listener {
         t.setAlpha(fav ? 0.9f : 0.65f);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        box.addView(t, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 0, 9, 0, 0));
+        t.setGravity(Gravity.CENTER);
+        box.addView(t, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 9, 0, 0));
         return box;
     }
 }

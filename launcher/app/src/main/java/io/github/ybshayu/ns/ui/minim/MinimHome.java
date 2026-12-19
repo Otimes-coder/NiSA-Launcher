@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.view.ViewConfiguration;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,11 +18,11 @@ import io.github.ybshayu.ns.data.Prefs;
 import io.github.ybshayu.ns.ui.Ui;
 
 /**
- * 极简模式主页（对齐参考桌面 mode 2 的三卡横排，见对齐报告 §2）。
+ * 极简模式主页（三卡横排）。
  *
  * 结构：[卡0][白竖条][卡1][白竖条][卡2]，weight 1:1:1，
  * 最多一张展开成 2（50/25/25）。
- * 外观走 {@link MinimSkin}（昼夜两套"天光+远山"面板，对齐原型 v2 的 .card）。
+ * 外观走 {@link MinimSkin}（昼夜两套"天光+远山"面板，按原型 v2 的 .card 实现）。
  *
  * 交互：
  * <ul>
@@ -63,11 +65,13 @@ public class MinimHome extends FrameLayout {
         void onExitNav();
         /** 极简页左上角 NiSA：切昼夜。 */
         void onBrandClick();
+        void onHomeLockChanged(boolean locked);
     }
 
     private final AppRepo repo;
     private final Prefs prefs;
     private final LinearLayout row;
+    private final BrandControl brand;
 
     private MinimNavCard navCard;
     private MinimMusicCard musicCard;
@@ -105,6 +109,8 @@ public class MinimHome extends FrameLayout {
         addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         buildCards(c);
+        brand = new BrandControl(c);
+        addView(brand, Ui.flpm(88, 48, Gravity.TOP | Gravity.START, 22, 0, 0, 0));
     }
 
     /* ---------- 卡片装配 ---------- */
@@ -165,6 +171,15 @@ public class MinimHome extends FrameLayout {
         bindCardTap(appCard);
 
         buildRow();
+        applyWallpaperTransparency();
+    }
+
+    private void applyWallpaperTransparency() {
+        for (View card : cardViews) {
+            if (card instanceof RoundedCard) {
+                ((RoundedCard) card).applyWallpaperTransparency();
+            }
+        }
     }
 
     /** 昼夜切换后重建（MinimSkin 色值在构造期读取）。 */
@@ -174,11 +189,145 @@ public class MinimHome extends FrameLayout {
         if (appCard != null) repo.removeListener(appCard);
         row.removeAllViews();
         buildCards(getContext());
+        refreshHomeLock();
     }
 
     /** 页面重新可见时调用：极简页在 INVISIBLE 期间不会重建应用网格。 */
     public void onShown() {
+        refreshHomeLock();
         if (appCard != null) appCard.onShown();
+    }
+
+    public void refreshHomeLock() {
+        brand.setContentDescription(prefs.getHomeLock()
+                ? "NiSA，主页已锁定。单击切换昼夜，长按解锁主页"
+                : "NiSA，主页未锁定。单击切换昼夜，长按锁定主页");
+        brand.invalidate();
+    }
+
+    public boolean isBrandLongPressed() {
+        return brand.longPerformed;
+    }
+
+    private final class BrandControl extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF lockBody = new RectF(51, 10, 61, 18);
+        private final RectF shackle = new RectF();
+        private final int touchSlop;
+        private float startX, startY;
+        private boolean tracking;
+        private boolean longPerformed;
+        private final Runnable hold = new Runnable() {
+            public void run() {
+                if (tracking && isShown() && hasWindowFocus()) {
+                    longPerformed = performLongClick();
+                }
+            }
+        };
+
+        BrandControl(Context context) {
+            super(context);
+            touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            setFocusable(true);
+            setOnClickListener(new OnClickListener() {
+                public void onClick(View view) {
+                    if (listener != null) listener.onBrandClick();
+                }
+            });
+            setOnLongClickListener(new OnLongClickListener() {
+                public boolean onLongClick(View view) {
+                    boolean locked = !prefs.getHomeLock();
+                    prefs.setHomeLock(locked);
+                    refreshHomeLock();
+                    if (listener != null) listener.onHomeLockChanged(locked);
+                    return true;
+                }
+            });
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            paint.setColor(MinimSkin.tx2());
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            paint.setTextSize(14);
+            canvas.drawText("NiSA", 6, 17, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.4f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawRoundRect(lockBody, 1.5f, 1.5f, paint);
+            boolean locked = prefs.getHomeLock();
+            shackle.set(locked ? 53 : 57, 4, locked ? 59 : 63, 14);
+            canvas.drawArc(shackle, 180, 180, false, paint);
+            canvas.drawLine(locked ? 53 : 63, 9, locked ? 53 : 63, 10, paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(56, 13, 1, paint);
+            canvas.drawLine(56, 13, 56, 15, paint);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    cancelHold();
+                    longPerformed = false;
+                    startX = event.getX();
+                    startY = event.getY();
+                    tracking = true;
+                    setPressed(true);
+                    postDelayed(hold, 800);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float deltaX = event.getX() - startX;
+                    float deltaY = event.getY() - startY;
+                    if (deltaX * deltaX + deltaY * deltaY > touchSlop * touchSlop) cancelHold();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    boolean click = tracking && !longPerformed;
+                    cancelHold();
+                    longPerformed = false;
+                    if (click) performClick();
+                    return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    cancelHold();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        private void cancelHold() {
+            removeCallbacks(hold);
+            tracking = false;
+            setPressed(false);
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (hold != null && visibility != VISIBLE) {
+                cancelHold();
+                longPerformed = false;
+            }
+        }
+
+        @Override
+        public void onWindowFocusChanged(boolean hasFocus) {
+            super.onWindowFocusChanged(hasFocus);
+            if (!hasFocus) {
+                cancelHold();
+                longPerformed = false;
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            cancelHold();
+            longPerformed = false;
+            super.onDetachedFromWindow();
+        }
     }
 
     /* ---------- 持久化 ---------- */

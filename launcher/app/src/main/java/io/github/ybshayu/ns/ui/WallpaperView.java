@@ -40,6 +40,12 @@ public class WallpaperView extends View {
     private final Path path = new Path();
     private final RectF rect = new RectF();
 
+    private boolean dynamicWallpaper;
+
+    public boolean isDynamic() { return dynamicWallpaper; }
+
+    public void setDynamic(boolean dynamic) { dynamicWallpaper = dynamic; }
+
     private int preset = DAY_SUNSET;
     private Bitmap custom;
     /**

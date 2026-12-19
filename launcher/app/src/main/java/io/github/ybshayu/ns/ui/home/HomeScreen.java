@@ -19,14 +19,14 @@ import io.github.ybshayu.ns.ui.minim.MinimPaperView;
  * 三套主页布局**左右滑动切换**：
  * <ul>
  *   <li>页 0 = 卡片式（v5 规范：出行/导航/应用三张卡 + 天气 + Dock 常驻）</li>
- *   <li>页 1 = 信息页（移植 参考桌面 的 XiaomiHome：左上大时钟 +
+ *   <li>页 1 = 信息页（左上大时钟 +
  *       顶部大导航条 + 红绿灯大卡 + 车道卡 + 路况条，全部压在壁纸上）</li>
- *   <li>页 2 = 极简模式（对齐参考桌面桌面 mode 2：三张全高竖卡 + 把手展开互斥 +
+ *   <li>页 2 = 极简模式（三张全高竖卡 + 把手展开互斥 +
  *       拖卡换槽 + 长按换槽位，见 {@link MinimHome} 与根目录对齐报告）</li>
  * </ul>
  *
  * 为什么多套并存：v5 卡片式是本项目的设计规范成果，信息页式是用户熟悉的
- * 另一套信息密度更高的布局，极简式是参考桌面桌面验证过的"少即是多"形态。
+ * 另一套信息密度更高的布局，极简式采用"少即是多"的呈现方式。
  * 滑动切换让用户自己选，不用二选一。
  *
  * 顶栏、壁纸、Dock 都在更上层，三套主页共用。
@@ -36,7 +36,8 @@ public class HomeScreen extends FrameLayout {
     public interface Listener {
         /** v2.2.0：顶栏昼夜图标（原品牌文字点击）。 */
         void onToggleDayNight();
-        /** 参考桌面的状态栏开关：WiFi / 热点 / 蓝牙。 */
+        void onHomeLockChanged(boolean locked);
+        /** 状态栏开关：WiFi / 热点 / 蓝牙。 */
         void onToggle(int which, boolean on);
         /** v2.2.0：顶栏 4 个页面入口（原底部 Dock 的回调）。 */
         void onOpenHome();
@@ -76,7 +77,7 @@ public class HomeScreen extends FrameLayout {
     private final Prefs prefs;
     /* 卡片宽度：导航卡有内容（导航中/巡航中）时占 1.25，完全空闲时收窄到 0.85，
      * 让出的宽度给应用卡。三张卡总权重恒为 3.25，所以出行卡宽度不受影响。
-     * 依据：参考桌面桌面导航插件的 MINI 版、NiSA桌面的卡片尺寸可调，都是同一思路。 */
+     * 目标是让有内容的卡片获得更多宽度，同时保持总权重稳定。 */
     /* v1.8.0（用户要求）：开车时导航卡要一眼看清 —— 给它最宽、应用卡缩到只露 2 个。
      * 空闲时导航卡没什么内容，把宽度让给应用卡（v1.5.0 的原有思路保留）。 */
     private static final float W_TRAVEL = 1.00f;
@@ -104,6 +105,19 @@ public class HomeScreen extends FrameLayout {
     private final MinimHome pageMinim;  // 页 2：极简模式
     /** 极简页专用浅色壁纸（只在页 2 可见，见 {@link MinimPaperView}）。 */
     private final MinimPaperView minimPaper;
+    private boolean dynamicWallpaper;
+
+    public void setDynamicWallpaper(boolean dynamic) {
+        dynamicWallpaper = dynamic;
+        minimPaper.setVisibility(pageIndex == 2 && !dynamic ? VISIBLE : GONE);
+        minimPaper.setAlpha(0.14f);
+    }
+
+    public void refreshHomeLock() { pageMinim.refreshHomeLock(); }
+
+    public boolean isMinimBrandLongPressed() {
+        return pageIndex == 2 && pageMinim.isBrandLongPressed();
+    }
     /** 0 = 卡片式，1 = 信息页式，2 = 极简模式。 */
     private int pageIndex;
 
@@ -153,7 +167,7 @@ public class HomeScreen extends FrameLayout {
         /* ---- 页 1：信息页 ---- */
         pageNav = new NavPanels(c);
 
-        /* ---- 页 2：极简模式（v1.9.0，对齐参考桌面三卡横排） ---- */
+        /* ---- 页 2：极简模式（v1.9.0，三卡横排） ---- */
         pageMinim = new MinimHome(c, repo, prefs);
 
         addView(pageHome, Ui.flpm(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT,
@@ -211,6 +225,9 @@ public class HomeScreen extends FrameLayout {
             /** 极简卡里的品牌点击：同样走昼夜切换。 */
             public void onBrandClick() {
                 l.onToggleDayNight();
+            }
+            public void onHomeLockChanged(boolean locked) {
+                l.onHomeLockChanged(locked);
             }
         });
         statusBar.setListener(new StatusBar.Listener() {
@@ -345,13 +362,12 @@ public class HomeScreen extends FrameLayout {
     }
 
     /**
-     * 车况（参考桌面的 bindCar + updateDrivingCluster 原样）：
+     * 车况：
      *
      * <ul>
      *   <li><b>档位是推导出来的</b>，不读 `car.gear`——本车那个字段不可靠。
-     *       参考桌面的推导：驻车→P(0)；车速≥3→D(3)；ACC 上电→N(2)；否则未知(-1)。</li>
-     *   <li><b>车速回落</b>：车辆总线没数据时用高德 10001 的 CUR_SPEED
-     *       （参考桌面注释："speed falls back to 10001 CUR_SPEED while cruising"）。
+     *       规则：驻车→P(0)；车速≥3→D(3)；ACC 上电→N(2)；否则未知(-1)。</li>
+     *   <li><b>车速回落</b>：车辆总线没数据时用高德 10001 的 CUR_SPEED。
      *       没有这道回落，实车上高德在跑的时候顶栏却显示"-- km/h"。</li>
      * </ul>
      */
@@ -370,8 +386,7 @@ public class HomeScreen extends FrameLayout {
     }
 
     /**
-     * 连接状态（参考桌面的 bindConn 原样）：
-     * 三个开关按真实状态点亮。
+     * 连接状态：三个开关按真实状态点亮。
      * 蓝牙额外看"有没有音乐数据在流"——本车 isEnabled() 在蓝牙音乐播放时会报 false。
      * v2.1.2：手机连接胶囊已删（本车蓝牙连接状态上报不可信，恒显"未连接"）。
      */
@@ -485,8 +500,8 @@ public class HomeScreen extends FrameLayout {
 
         /* v2.2.0：顶栏常驻所有页面。极简页浅色纸底的深浅切换由 Activity 在
          * showPage/onPageChanged 里调 statusBar.setLightMode()。 */
-        minimPaper.setVisibility(index == 2 ? VISIBLE : GONE);
-        minimPaper.setAlpha(1f);
+        minimPaper.setVisibility(index == 2 && !dynamicWallpaper ? VISIBLE : GONE);
+        minimPaper.setAlpha(0.14f);
 
         /* v2.0.0：用户要求信息主页的顶栏也和卡片主页一致，时间不再隐藏。 */
         statusBar.setClockVisible(true);

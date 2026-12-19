@@ -11,6 +11,7 @@ import android.widget.TextView;
 import io.github.ybshayu.ns.data.DataHub;
 import io.github.ybshayu.ns.ui.IconAssets;
 import io.github.ybshayu.ns.ui.IconPaths;
+import io.github.ybshayu.ns.ui.LaneStripView;
 import io.github.ybshayu.ns.ui.Palette;
 import io.github.ybshayu.ns.ui.StrokeTextView;
 import io.github.ybshayu.ns.ui.Ui;
@@ -22,13 +23,13 @@ import io.github.ybshayu.ns.ui.Ui;
  * <b>卡片主页也要同一套导航区</b>，所以把它独立出来，两处共用同一个类 ——
  * 版式、坐标、门控逻辑只有一份，改动不会出现"主页和信息页不一样"。
  *
- * <p>坐标与尺寸全部是参考桌面原始值 ×2/3（本项目 1280×720 设计空间），
- * <b>一个数字都没改</b>：
+ * <p>坐标与尺寸全部由界面基准值 ×2/3（本项目 1280×720 设计空间）得到，
+ * 导航文字与电子眼保留原坐标，左侧内容使用竖列自动收拢：
  * <pre>
- *   红绿灯卡    x200 y76  147×100
+ *   左侧竖列    x26 y76  宽320；横排灯条高75
  *   大导航条    x347 y68  907×136（图标框 85，动作 38 号，距离/剩余 21 号）
  *   电子眼卡    y204 水平居中，21 号，红边
- *   车道卡      x27 y204 宽 320（车道行 80 + 路况条 29 + 提示 21 号）
+ *   车道卡      在灯条下留12间距；信息页天气在可见内容下留14间距
  * </pre>
  *
  * <p>不含时钟/天气 —— 那两块留在 {@link NavPanels}（信息页专用）。
@@ -39,16 +40,14 @@ public class NavZone extends FrameLayout {
         void onOpenNav();
     }
 
-    /* ---------- 参考桌面原始坐标（1920×1080 空间）→ 本项目（×2/3） ---------- */
+    /* ---------- 界面基准坐标（1920×1080 空间）→ 本项目（×2/3） ---------- */
     private static final float S = 2f / 3f;
 
-    /** 本项目状态栏高度；参考桌面的信息页 起点在它自己的状态栏（72）下面。 */
+    /** 本项目状态栏高度；信息页内容从状态栏（72）下方开始。 */
     private static final int TOP = 60;
 
     private static final int LEFT_X = (int) (40 * S);              // 27
-    private static final int LAMP_X = (int) (300 * S);             // 200
-    private static final int LAMP_W = (int) (220 * S);             // 147
-    private static final int LAMP_H = (int) (150 * S);             // 100
+    private static final int LAMP_H = 75;
     private static final int TOP_ROW_Y = TOP + (int) (24 * S);     // 76
     private static final int NAV_Y = TOP + (int) (12 * S);         // 68
     private static final int ROW2_Y = TOP + (int) (216 * S);       // 204
@@ -70,28 +69,29 @@ public class NavZone extends FrameLayout {
     /** 方案 B：三行导航文字是描边控件；infoCard 在红色玻璃底上，仍是普通 TextView。 */
     private final StrokeTextView navAct, navDist, navRemain;
     private final TextView infoCard;
-    private final TrafficLampView lamp;
-    private final LinearLayout laneBox, laneRow;
+    private final TrafficSignalStrip lamp;
+    private final LinearLayout leftStack;
+    private View leftFooter;
+    private final LinearLayout laneBox;
+    private final LaneStripView laneRow;
     private final TextView laneTip;
     private final TmcBarView tmcBar;
 
     private Listener listener;
-    private int lastLaneCount = -1;
-    private boolean lastLaneAdv[] = new boolean[0];
-    private int lastLaneIcons[] = new int[0];
     private int lastNavIconRes = Integer.MIN_VALUE;
     private int lastTmcHash = Integer.MIN_VALUE;
 
     public NavZone(Context c) {
         super(c);
 
-        /* ---- 顶部左：红绿灯卡（参考桌面: x300 y24 220x150，紧贴时钟右边）---- */
-        lamp = new TrafficLampView(c);
+        leftStack = Ui.col(c);
+        addView(leftStack, Ui.flpm(LANE_W, LinearLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START, LEFT_X, TOP_ROW_Y, 0, 0));
+        lamp = new TrafficSignalStrip(c);
         lamp.setVisibility(GONE);
-        addView(lamp, Ui.flpm(LAMP_W, LAMP_H, Gravity.TOP | Gravity.START,
-                LAMP_X, TOP_ROW_Y, 0, 0));
+        leftStack.addView(lamp, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, LAMP_H));
 
-        /* ---- 顶部右：大导航条（参考桌面: x520 y12 1360x204，图标框 128）---- */
+        /* ---- 顶部右：大导航条（x520 y12 1360x204，图标框 128）---- */
         LinearLayout nav = Ui.row(c);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout navIconBox = Ui.frame(c);
@@ -137,7 +137,7 @@ public class NavZone extends FrameLayout {
         addView(nav, Ui.flpm(NAV_W, NAV_H, Gravity.TOP | Gravity.START, NAV_X, NAV_Y, 0, 0));
         navStrip = nav;
 
-        /* ---- 第二行：电子眼/巡航信息卡（参考桌面: 居中 y216，红边圆角卡）---- */
+        /* ---- 第二行：电子眼/巡航信息卡（居中 y216，红边圆角卡）---- */
         infoCard = Ui.shadowText(c, "", TS_INFO, Palette.TX, true);
         infoCard.setBackground(Ui.glass((int) (18 * S), 0x59FF3B30, Palette.RED));
         infoCard.setPadding((int) (30 * S), (int) (12 * S), (int) (30 * S), (int) (12 * S));
@@ -146,15 +146,13 @@ public class NavZone extends FrameLayout {
                 LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL,
                 0, ROW2_Y, 0, 0));
 
-        /* ---- 第二行左：车道卡（参考桌面: x40 y216 w480，车道行 + 路况条 + 提示）---- */
         laneBox = Ui.col(c);
         laneBox.setGravity(Gravity.CENTER_HORIZONTAL);
         laneBox.setBackground(Ui.glass((int) (20 * S), Palette.card(), Palette.CARD_BD));
         laneBox.setPadding((int) (24 * S), (int) (14 * S), (int) (24 * S), (int) (16 * S));
         laneBox.setVisibility(GONE);
 
-        laneRow = Ui.row(c);
-        laneRow.setGravity(Gravity.CENTER_VERTICAL);
+        laneRow = new LaneStripView(c);
         laneBox.addView(laneRow, Ui.lpm(LinearLayout.LayoutParams.MATCH_PARENT,
                 (int) (120 * S), 0, (int) (10 * S), 0, 0, 0));
 
@@ -167,8 +165,30 @@ public class NavZone extends FrameLayout {
         laneBox.addView(laneTip, Ui.lpm(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 0, (int) (6 * S), 0, 0, 0));
 
-        addView(laneBox, Ui.flpm(LANE_W, LinearLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START, LEFT_X, ROW2_Y, 0, 0));
+        leftStack.addView(laneBox, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    public void setLeftFooter(View footer) {
+        if (leftFooter != null) leftStack.removeView(leftFooter);
+        leftFooter = footer;
+        if (footer != null) leftStack.addView(footer, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        syncLeftStack();
+    }
+
+    private void syncLeftStack() {
+        boolean hasLamp = lamp.getVisibility() == VISIBLE;
+        boolean hasLanes = laneBox.getVisibility() == VISIBLE;
+        setTopMargin(laneBox, hasLamp ? 12 : 0);
+        if (leftFooter != null) setTopMargin(leftFooter, hasLamp || hasLanes ? 14 : 0);
+    }
+
+    private void setTopMargin(View view, int margin) {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) view.getLayoutParams();
+        if (params.topMargin == margin) return;
+        params.topMargin = margin;
+        view.setLayoutParams(params);
     }
 
     public void setListener(Listener l) {
@@ -251,6 +271,7 @@ public class NavZone extends FrameLayout {
         updateLanes(hub);
         updateLamp(hub);
         updateTmc(hub, navigating);
+        syncLeftStack();
     }
 
     /* ================= v2.4.0：导航条可见性状态机 ================= */
@@ -283,10 +304,11 @@ public class NavZone extends FrameLayout {
         laneBox.setVisibility(GONE);
         tmcBar.hide();
         tmcBar.setVisibility(GONE);
-        lastLaneCount = -1;
+        laneRow.setLanes(null);
         lastTmcHash = Integer.MIN_VALUE;
         navState = ST_IDLE;
         stoppedSince = 0;
+        syncLeftStack();
     }
 
     /** v2.5.0：壁纸上半屏偏亮时，导航条大字切成深色（否则白字糊在浅色壁纸上）。 */
@@ -428,76 +450,16 @@ public class NavZone extends FrameLayout {
     }
 
     private void updateLanes(DataHub hub) {
-        DataHub.Lane[] lanes = hub.lanes;
-        boolean laneLive = hub.laneVisible();
-        if (!laneLive) {
-            laneBox.setVisibility(GONE);
-            lastLaneCount = -1;
-            return;
-        }
-        laneBox.setVisibility(VISIBLE);
-        int n = Math.min(8, lanes.length);
-
-        boolean changed = n != lastLaneCount;
-        if (!changed) {
-            for (int i = 0; i < n; i++) {
-                if (lanes[i].backIcon != lastLaneIcons[i] || lanes[i].advised != lastLaneAdv[i]) {
-                    changed = true;
-                    break;
-                }
-            }
-        }
-        if (changed) {
-            lastLaneCount = n;
-            lastLaneIcons = new int[n];
-            lastLaneAdv = new boolean[n];
-            laneRow.removeAllViews();
-            for (int i = 0; i < n; i++) {
-                if (i > 0) {
-                    View sep = new View(getContext());
-                    sep.setBackgroundColor(0x2EFFFFFF);
-                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(2, (int) (40 * S));
-                    slp.leftMargin = (int) (8 * S);
-                    slp.rightMargin = (int) (8 * S);
-                    slp.gravity = Gravity.CENTER_VERTICAL;
-                    laneRow.addView(sep, slp);
-                }
-                FrameLayout cell = Ui.frame(getContext());
-                ImageView iv = new ImageView(getContext());
-                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                cell.addView(iv, new FrameLayout.LayoutParams((int) (64 * S), (int) (84 * S),
-                        Gravity.CENTER));
-                laneRow.addView(cell, new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-
-                lastLaneIcons[i] = lanes[i].backIcon;
-                lastLaneAdv[i] = lanes[i].advised;
-                iv.setImageResource(IconAssets.lane(lanes[i].backIcon));
-                boolean adv = lanes[i].advised;
-                iv.setColorFilter(adv ? Palette.laneAdvColor() : Palette.laneColor(),
-                        android.graphics.PorterDuff.Mode.SRC_IN);
-            }
-        }
-        StringBuilder advised = new StringBuilder();
-        for (int i = 0; i < n; i++) {
-            if (lanes[i].advised) {
-                if (advised.length() > 0) advised.append("、");
-                advised.append(i + 1);
-            }
-        }
-        Ui.setText(laneTip, advised.length() > 0
-                ? "请走第 " + advised + " 车道" : "按高德路线方向行驶");
+        laneRow.setColors(Palette.laneColor(), Palette.laneAdvColor(), 0x2EFFFFFF);
+        laneRow.setLanes(hub.laneVisible() ? hub.lanes : null);
+        laneBox.setVisibility(laneRow.getLaneCount() > 0 ? VISIBLE : GONE);
+        String recommendation = laneRow.getRecommendation();
+        Ui.setText(laneTip, recommendation);
+        laneTip.setVisibility(recommendation.length() > 0 ? VISIBLE : GONE);
     }
 
     private void updateLamp(DataHub hub) {
-        DataHub.TrafficLight tl = hub.tl;
-        if (!hub.tlVisible()) {
-            lamp.setVisibility(GONE);
-            lamp.hide();
-            return;
-        }
-        lamp.setVisibility(VISIBLE);
-        lamp.setLamp(tl.status == 1, tl.leftNow());
+        lamp.update(hub);
     }
 
     private void updateTmc(DataHub hub, boolean navigating) {

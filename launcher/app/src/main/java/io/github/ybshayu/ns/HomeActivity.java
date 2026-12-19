@@ -20,7 +20,10 @@ import io.github.ybshayu.ns.data.AppRepo;
 import io.github.ybshayu.ns.data.Apps;
 import io.github.ybshayu.ns.data.DataHub;
 import io.github.ybshayu.ns.data.Prefs;
+import io.github.ybshayu.ns.data.DynamicWallpaperStore;
+import io.github.ybshayu.ns.ui.DynamicWallpaperView;
 import io.github.ybshayu.ns.data.ScenarioEngine;
+import io.github.ybshayu.ns.preview.TrafficReplay;
 import io.github.ybshayu.ns.ui.Palette;
 import io.github.ybshayu.ns.ui.ScalingRoot;
 import io.github.ybshayu.ns.ui.Ui;
@@ -46,8 +49,7 @@ import java.util.Calendar;
 public class HomeActivity extends Activity implements ThemeState.Listener {
 
     /* 内页索引 */
-    /* v1.7.7：导航 Hub 页已删除（用户要求，参考桌面也没有这个页面）——
-     * 导航入口直接打开高德 App。 */
+    /* v1.7.7：导航 Hub 页已删除，导航入口直接打开高德 App。 */
     /* v2.5.7：取消方控后「方向盘按键」页整页删除，内页从 5 个变 4 个，索引整体 -1。 */
     private static final int PAGE_APPS = 0;
     private static final int PAGE_WALLPAPER = 1;
@@ -62,7 +64,10 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     private ScalingRoot scalingRoot;
     private FrameLayout stage;
     private WallpaperView wallpaper;
+    private DynamicWallpaperView dynamicWallpaper;
+    private boolean wallpaperResumed;
     private HomeScreen home;
+    private TrafficReplay trafficReplay;
     private DockBar dock;
     /* v2.2.0：顶栏挂在 stage 层（页面之上、toast 之下），所有页面常驻。 */
     private StatusBar statusBar;
@@ -200,10 +205,9 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
     private ScenarioEngine scenarios;
 
-    /* v1.7.7：方控昼夜键的"手动覆盖"。参考桌面的语义是直接翻转主题；
+    /* v1.7.7：方控昼夜键的"手动覆盖"。按键直接翻转主题；
      * 本项目的昼夜还受"壁纸模式 + 灯光 + 时段"三路影响，所以手动翻转要能被记住，
-     * 但又必须在**灯光真的变化**时让位（参考桌面注释：a manual day/night toggle is not
-     * fought over by a constant light reading）—— 见 tick 里的灯光变化检测。 */
+     * 但又必须在**灯光真的变化**时让位，见 tick 里的灯光变化检测。 */
     private Boolean manualNight;
     private int lastLightsForManual = Integer.MIN_VALUE;
 
@@ -320,6 +324,19 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         }
 
         buildUi();
+        if (TrafficReplay.available(this)) {
+            trafficReplay = new TrafficReplay(this, hub, stage, new TrafficReplay.Listener() {
+                public void onRefresh() { refresh(); }
+                public void onHomePage(int page) {
+                    showPage(-1);
+                    home.setPage(page, true);
+                    updateDockVisibility();
+                    updateTopbarTheme();
+                    refresh();
+                }
+            });
+            trafficReplay.handleIntent(getIntent());
+        }
 
         /* 验收辅助：adb shell am start --ei page 1 可直接进信息页（不影响正常启动）。 */
         int forcePage = getIntent() != null ? getIntent().getIntExtra("page", -1) : -1;
@@ -464,8 +481,28 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (trafficReplay == null) return;
+        setIntent(intent);
+        int page = intent.getIntExtra("page", -1);
+        if (page >= 0 && page <= 2) {
+            showPage(-1);
+            home.setPage(page, true);
+            updateDockVisibility();
+            updateTopbarTheme();
+        }
+        trafficReplay.handleIntent(intent);
+        refresh();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        if (trafficReplay != null) trafficReplay.resume();
+        wallpaperResumed = true;
+        home.refreshHomeLock();
+        updateWallpaperPlayback();
         hub.setUiMuted(false);
         hub.notifyAllUi();
         io.github.ybshayu.ns.data.Heading.start(this);   // 指南针 GPS 航向
@@ -477,6 +514,9 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     @Override
     protected void onPause() {
         super.onPause();
+        if (trafficReplay != null) trafficReplay.pause();
+        wallpaperResumed = false;
+        updateWallpaperPlayback();
         io.github.ybshayu.ns.data.Heading.stop();
         hub.setUiMuted(true);
         main.removeCallbacks(tick);
@@ -486,6 +526,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
     @Override
     protected void onDestroy() {
+        if (trafficReplay != null) trafficReplay.destroy();
+        if (dynamicWallpaper != null) dynamicWallpaper.setVideo("");
         ThemeState.removeListener(this);
         if (appRepo != null) appRepo.stop();
         main.removeCallbacksAndMessages(null);
@@ -505,6 +547,15 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         /* 壁纸铺底 */
         wallpaper = new WallpaperView(this);
         stage.addView(wallpaper, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        dynamicWallpaper = new DynamicWallpaperView(this);
+        dynamicWallpaper.setListener(new DynamicWallpaperView.Listener() {
+            public void onPlaybackError() {
+                toast("动态壁纸暂时无法播放，已显示静态封面");
+            }
+        });
+        stage.addView(dynamicWallpaper, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         /* v2.6.0：壁纸之上、所有内容之下的两层（业界 scrim 的标准放法）：
@@ -533,6 +584,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 toggleDayNight();   // 顶栏昼夜图标 / 极简卡品牌点击
             }
 
+            public void onHomeLockChanged(boolean locked) {
+                refreshHomeLockDesc();
+                toast(locked ? "主页已锁定" : "主页已解锁");
+            }
+
             public void onOpenHome() {
                 showPage(-1);       // 顶栏首页图标 = 回桌面
             }
@@ -543,7 +599,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
             }
 
             public void onOpenNav() {
-                openApp(Apps.ALL[0]);   // 导航入口 = 直接开高德（参考桌面的 launchAmap）
+                openApp(Apps.ALL[0]);   // 导航入口 = 直接开高德
             }
 
             public void onOpenApps() {
@@ -600,7 +656,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 refreshWeather(true);
             }
 
-            /** 极简导航卡的 X：按参考桌面同款协议给高德发 10010（StopGuideAction）。 */
+            /** 极简导航卡的 X：给高德发 10010 结束导航。 */
             public void onExitNav() {
                 io.github.ybshayu.ns.data.AmapControl.exitNavigation(HomeActivity.this);
                 hub.logPublic("NAV", "用户点 X → 发送 10010 结束高德导航");
@@ -790,6 +846,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
             /** v1.0.2 第 6 项：主页锁定开关变化即刻生效。 */
             public void onHomeLockChanged() {
+                home.refreshHomeLock();
                 refreshHomeLockDesc();
             }
 
@@ -862,6 +919,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
         home.setVisibility(index < 0 ? View.VISIBLE : View.GONE);
+        if (index < 0) home.refreshHomeLock();
+        updateWallpaperPlayback();
         updateDockVisibility();
         /* v2.2.0：顶栏页面高亮 + 极简页浅底适配。 */
         updateTopbarTheme();
@@ -971,6 +1030,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     private void applyTopLuma(double rawV) {
         topLum = rawV;
         if (wallpaper == null) return;      // buildUi 之前还可能没有壁纸层
+        if (wallpaper.isDynamic()) {
+            wallpaper.setTopScrim(0.58f);
+            topBright = false;
+            return;
+        }
         boolean custom = wallpaper.isCustom();
         /* 屏幕上真实看到的亮度：自定义图已经叠过 22% 黑；预设渐变是程序画的，
          * 顶部颜色是常量，直接查表（全部远低于 118，不需要补黑）。 */
@@ -1209,7 +1273,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     private void updateDock() {
         if (dock == null) return;
         DataHub.Music m = hub.now;
-        // 参考桌面 bindMusic：歌手后面拼专辑名（本车 A2DP 会推 album 字段）。
+        // 歌手后面拼专辑名（本车 A2DP 会推 album 字段）。
         // 两者各自可能为空，用 " · " 拼接时要跳过空项，否则会出现「· 清流」这种前导分隔符。
         StringBuilder ab = new StringBuilder();
         if (m.artist != null && m.artist.length() > 0) ab.append(m.artist);
@@ -1276,15 +1340,13 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     /* ================= 壁纸与昼夜 ================= */
 
     /**
-     * 手动切昼夜（参考桌面的 {@code ThemeState.toggleNight()} 语义）。
+     * 手动切换昼夜。
      *
-     * <p>用户要求：点左上角品牌字"NiSA"**直接翻转昼夜壁纸**，不要"自动"那一档循环。
-     * 与参考桌面完全一致：翻转 ThemeState 立即生效，并记一个"手动覆盖"
-     * （否则本项目的"时段规则"会把它盖掉）。
+     * <p>点左上角品牌字"NiSA"**直接翻转昼夜壁纸**，不进入自动循环档。
+     * 翻转立即生效并记录一次"手动覆盖"，避免本项目的时段规则立即把它改回去。
      *
-     * <p>**大灯变化仍然照常驱动昼夜**：`manualNight` 会在灯光字节变化时被清掉
-     * （见 tick），也就是"手动切一次，直到大灯真的变"——这正是参考桌面注释里的语义
-     * （a manual day/night toggle is not fought over by a constant light reading）。
+     * <p>**大灯变化仍然照常驱动昼夜**：`manualNight` 会在灯光字节变化时被清掉，
+     * 即"手动切一次，直到大灯真的变"。
      */
     private void toggleDayNight() {
         /* v2.2.3：翻转的基准必须是**用户当前看到的那个状态**（effectiveNight），
@@ -1327,8 +1389,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         }
 
         if (reload) {
-            String wantDay = prefs.getWallpaperImage(false);
-            String wantNight = prefs.getWallpaperImage(true);
+            String wantDay = wallpaperImagePath(false);
+            String wantNight = wallpaperImagePath(true);
             if (!wantDay.equals(loadedDayPath)) {
                 loadedDayPath = wantDay;
                 dayBmp = decode(wantDay);
@@ -1343,6 +1405,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
          * 上一版采样在 setCustom 之前，wallpaper.isCustom() 还是上一个状态，
          * 而自定义图要多乘 0.78（全局压暗）—— 判据会整体偏亮一档。 */
         Bitmap custom = night ? nightBmp : dayBmp;
+        String video = prefs.getWallpaperVideo(night);
+        boolean useVideo = video.length() > 0;
+        wallpaper.setDynamic(useVideo);
+        if (home != null) home.setDynamicWallpaper(useVideo);
+        if (dynamicWallpaper != null) dynamicWallpaper.setVideo(useVideo ? video : "");
         int preset = prefs.getWallpaperPreset(night);
         boolean hasCustom = custom != null && !custom.isRecycled();
         if (hasCustom) {
@@ -1356,6 +1423,15 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         /* v1.0.2 第 3 项：导航条带亮度单独采样并缓存——换壁纸/昼夜切换才重算。 */
         navBandLum = hasCustom ? navBandBright(custom) : false;
         updateTopbarTheme();   // 导航区大字立刻跟上
+    }
+
+    private String wallpaperImagePath(boolean night) {
+        String video = prefs.getWallpaperVideo(night);
+        return video.length() > 0 ? DynamicWallpaperStore.coverPath(video) : prefs.getWallpaperImage(night);
+    }
+
+    private void updateWallpaperPlayback() {
+        if (dynamicWallpaper != null) dynamicWallpaper.setPlaybackAllowed(wallpaperResumed && current < 0);
     }
 
     private static Bitmap decode(String path) {
@@ -1418,8 +1494,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     }
 
     /**
-     * 状态栏三个开关（参考桌面的 onConnToggle 原样）：真去切 WiFi / 热点 / 蓝牙，
-     * 并把这次用户操作写进飞行日志（和 ConnectivityProvider 的状态变化行配对）。
+     * 状态栏三个开关：切换 WiFi / 热点 / 蓝牙，并把这次用户操作写进飞行日志
+     * （和 ConnectivityProvider 的状态变化行配对）。
      */
     private void onConnToggle(int which, boolean on) {
         if (hub == null || hub.connectivity() == null) return;
@@ -1490,8 +1566,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
     /* ================= 手势 =================
      * 边缘手势（规范 §11）：左边缘右滑 → 应用抽屉；右边缘左滑 → 设置。只在首页生效。
-     * 翻页手势（对齐 参考桌面）：内页之间左右滑切换。首页不启用——首页的应用卡
-     * 本身就是横向滑动的，再叠翻页会打架。 */
+     * 翻页手势：内页之间左右滑切换。首页不启用——首页的应用卡本身就是横向滑动的，
+     * 再叠翻页会打架。 */
 
     /** v1.0.2 第 6 项：锁定当前主页开启时，首页左右滑动不再切换主页。 */
     private boolean homeLocked() {
@@ -1585,6 +1661,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 }
                 break;
             case android.view.MotionEvent.ACTION_MOVE:
+                if (current < 0 && home.isMinimBrandLongPressed()) return super.dispatchTouchEvent(ev);
                 /* ---- v1.0.2 第 1 项：两侧上滑 = 快捷面板（优先于翻页判定）----
                  * 起点在左右两侧 15% 触发带内 + 上滑主导 + 位移超屏高 14% 才触发。
                  * 只在首页（current < 0）生效，**卡片页与信息页**都支持（v1.0.2 补，

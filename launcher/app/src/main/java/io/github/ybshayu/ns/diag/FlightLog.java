@@ -285,9 +285,8 @@ public final class FlightLog {
      * v3.3.2: write + flush + mirror synchronously. Used where the process may
      * lose power right afterwards (ACC OFF), so an async flush would never run.
      *
-     * <p>v1.7.8：**退回 参考桌面的原样实现**——内部走 {@code log()}，所以受"日志开关"约束。
-     * 我 v1.6.2 为了诊断落盘把它改成绕过开关，那是对验证过的代码的擅自改动；
-     * 需要"开关关着也要写"的场景（网络诊断落盘）改用下面的 {@link #logForce}。
+     * <p>内部走 {@code log()}，所以受"日志开关"约束。需要"开关关着也要写"的场景
+     * （网络诊断落盘）改用下面的 {@link #logForce}。
      */
     public void logSync(String tag, String msg) {
         log(tag, msg);

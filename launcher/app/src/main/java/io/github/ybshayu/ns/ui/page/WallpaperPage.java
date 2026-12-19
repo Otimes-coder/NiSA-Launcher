@@ -21,6 +21,8 @@ import android.widget.TextView;
 
 import io.github.ybshayu.ns.data.Prefs;
 import io.github.ybshayu.ns.data.WallpaperStore;
+import io.github.ybshayu.ns.data.DynamicWallpaperStore;
+import io.github.ybshayu.ns.data.WallpaperMedia;
 import io.github.ybshayu.ns.ui.IconPaths;
 import io.github.ybshayu.ns.ui.Palette;
 import io.github.ybshayu.ns.ui.Ui;
@@ -39,7 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 壁纸页（规范 §5/§9 + 对齐 参考桌面）。
+ * 壁纸页（规范 §5/§9）。
  *
  * - 昼夜双槽：预设渐变（昼 3 / 夜 2）+ 用户图片；点=设昼间，长按=设夜间
  * - 每槽独立「恢复默认」按钮
@@ -68,6 +70,9 @@ public class WallpaperPage extends Page {
     private final LinearLayout dayThumbs;
     private final LinearLayout nightThumbs;
     private final LinearLayout mineGrid;
+    private final LinearLayout dynamicGrid;
+    private final ScrollView libraryScroll;
+    private final View dynamicPanel;
     private final LinearLayout modeRow;
     private final TextView daySlotName, nightSlotName;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -83,6 +88,8 @@ public class WallpaperPage extends Page {
     private final List<String> picked = new ArrayList<String>();
     private TextView pickedCount;
     private long lastSlotResetAt;
+    private boolean pickerDynamic;
+    private boolean importing;
 
     /* v1.9.24：自动扫描（U 盘 + 车机）的取消令牌；切到手动目录时作废旧扫描结果 */
     private volatile int scanToken;
@@ -106,11 +113,30 @@ public class WallpaperPage extends Page {
         body.addView(wrap, Ui.lp(LayoutParams.MATCH_PARENT, 0, 1f));
 
         ScrollView sv = new ScrollView(c);
+        libraryScroll = sv;
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(OVER_SCROLL_NEVER);
         LinearLayout slots = Ui.col(c);
         sv.addView(slots, new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        LinearLayout imports = Ui.row(c);
+        String[] importLabels = {"＋ 添加静态壁纸", "＋ 添加动态壁纸"};
+        for (int index = 0; index < importLabels.length; index++) {
+            final boolean dynamic = index == 1;
+            TextView entry = Ui.text(c, importLabels[index], 15, Palette.TX, true);
+            entry.setGravity(Gravity.CENTER);
+            entry.setPadding(16, 14, 16, 14);
+            entry.setMinHeight(52);
+            entry.setBackground(Ui.glass(13f, dynamic ? 0x334DA3FF : 0x1AFFFFFF, dynamic ? Palette.ACC : 0x33FFFFFF));
+            entry.setOnClickListener(new OnClickListener() {
+                public void onClick(View view) {
+                    showPicker(dynamic);
+                }
+            });
+            imports.addView(entry, Ui.lpm(0, LayoutParams.WRAP_CONTENT, 1f, index == 0 ? 0 : 14, 0, 0, 0));
+        }
+        slots.addView(imports, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 14));
 
         /* ---- 壁纸模式 ---- */
         FrameLayout mp = panel(c);
@@ -166,9 +192,9 @@ public class WallpaperPage extends Page {
         /* v2.7.2：「＋ 添加」从面板末尾提到标题行右侧 —— 原来要滚到「我的图片」最底部才看得到。 */
         LinearLayout mineHead = Ui.row(c);
         mineHead.setGravity(Gravity.CENTER_VERTICAL);
-        mineHead.addView(panelTitle(c, "我的图片"));
+        mineHead.addView(panelTitle(c, "静态壁纸"));
         mineHead.addView(Ui.spacer(c));
-        TextView add = Ui.text(c, "＋ 添加壁纸", 13, Palette.TX, true);
+        TextView add = Ui.text(c, "＋ 添加静态壁纸", 13, Palette.TX, true);
         add.setBackground(Ui.glass(11f, 0x1AFFFFFF, 0x33FFFFFF));
         add.setPadding(15, 8, 15, 8);
         add.setOnClickListener(new OnClickListener() {
@@ -188,6 +214,34 @@ public class WallpaperPage extends Page {
         hint.setLineSpacing(0, 1.5f);
         ic.addView(hint, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 8, 0, 0));
         slots.addView(ip, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 14, 0, 0));
+
+        FrameLayout videos = panel(c);
+        dynamicPanel = videos;
+        LinearLayout videoContent = Ui.col(c);
+        videos.addView(videoContent, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout videoHead = Ui.row(c);
+        videoHead.setGravity(Gravity.CENTER_VERTICAL);
+        videoHead.addView(panelTitle(c, "动态壁纸 · 自动循环"));
+        videoHead.addView(Ui.spacer(c));
+        TextView addVideo = Ui.text(c, "＋ 添加动态壁纸", 13, Palette.TX, true);
+        addVideo.setBackground(Ui.glass(11f, 0x334DA3FF, Palette.ACC));
+        addVideo.setPadding(15, 10, 15, 10);
+        addVideo.setMinHeight(48);
+        addVideo.setOnClickListener(new OnClickListener() {
+            public void onClick(View view) {
+                showPicker(true);
+            }
+        });
+        videoHead.addView(addVideo);
+        videoContent.addView(videoHead);
+        TextView videoHint = Ui.text(c, "支持 H.264 MP4 和可识别的实况 JPG。横屏、最高 1280×720 / 30 帧、2 分钟、100MB。"
+                + "导入后自动去声，点封面设昼间、长按设夜间；回到主页自动循环，离开主页暂停。", 11, Palette.TX, false);
+        videoHint.setAlpha(0.7f);
+        videoHint.setLineSpacing(0, 1.4f);
+        videoContent.addView(videoHint, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 10, 0, 0));
+        dynamicGrid = Ui.col(c);
+        videoContent.addView(dynamicGrid, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 10, 0, 0));
+        slots.addView(videos, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 14, 0, 0));
 
         wrap.addView(sv, Ui.lp(0, LayoutParams.MATCH_PARENT, 1f));
 
@@ -240,6 +294,7 @@ public class WallpaperPage extends Page {
     /** 离开页面时收起浮层（删除确认 / 文件选择器）。 */
     public void dismissOverlays() {
         dismissDeleteOverlay();
+        scanToken++;
         if (picker != null) picker.setVisibility(GONE);
     }
 
@@ -250,10 +305,10 @@ public class WallpaperPage extends Page {
     }
 
     /**
-     * 壁纸抢救放后台跑（参考桌面的 rescueAsync）。
+     * 壁纸恢复放后台跑。
      *
-     * 抢救要递归扫 U 盘找同名文件（深度 2），放主线程会在车机上卡启动；
-     * 参考桌面为此专门挪到 wpExec 线程，并且**只有 prefs 真的变了才重载界面**。
+     * 恢复要递归扫 U 盘找同名文件（深度 2），放主线程会在车机上卡启动；
+     * 因此在 wpExec 线程执行，并且**只有 prefs 真的变了才重载界面**。
      */
     private void migrateLegacyAsync() {
         final Context app = getContext().getApplicationContext();
@@ -304,13 +359,16 @@ public class WallpaperPage extends Page {
         fillPresets(dayThumbs, WallpaperView.DAY_PRESETS, false);
         fillPresets(nightThumbs, WallpaperView.NIGHT_PRESETS, true);
         fillMine();
+        fillLibrary(dynamicGrid, prefs.getDynamicWallpaperList(), true);
     }
 
     /** 槽位当前状态文字。 */
     private String slotLabel(boolean night) {
+        String video = prefs.getWallpaperVideo(night);
+        if (video.length() > 0) return "动态 · " + DynamicWallpaperStore.label(video);
         String img = prefs.getWallpaperImage(night);
         if (img != null && img.length() > 0) {
-            return new File(img).getName();
+            return "静态 · " + new File(img).getName();
         }
         return "预设 · " + WallpaperView.NAMES[prefs.getWallpaperPreset(night)];
     }
@@ -322,7 +380,8 @@ public class WallpaperPage extends Page {
         row.removeAllViews();
         final int currentPreset = prefs.getWallpaperPreset(night);
         final String currentImage = prefs.getWallpaperImage(night);
-        final boolean imageActive = currentImage != null && currentImage.length() > 0;
+        final boolean imageActive = currentImage != null && currentImage.length() > 0
+                || prefs.getWallpaperVideo(night).length() > 0;
 
         for (int i = 0; i < presets.length; i++) {
             final int preset = presets[i];
@@ -390,16 +449,20 @@ public class WallpaperPage extends Page {
     /* ---------- 我的图片 ---------- */
 
     private void fillMine() {
+        fillLibrary(mineGrid, prefs.getWallpaperList(), false);
+    }
+
+    private void fillLibrary(LinearLayout grid, ArrayList<String> list, boolean dynamic) {
         Context c = getContext();
-        mineGrid.removeAllViews();
-        ArrayList<String> list = prefs.getWallpaperList();
+        grid.removeAllViews();
 
         if (list.isEmpty()) {
-            TextView empty = Ui.text(c, "还没有导入图片。点右上「＋ 添加壁纸」从车机或 U 盘选。",
+            TextView empty = Ui.text(c, dynamic ? "还没有动态壁纸，点「＋ 添加动态壁纸」选择视频或实况照片。"
+                    : "还没有静态壁纸，点「＋ 添加静态壁纸」从车机或 U 盘选。",
                     12, Palette.TX, false);
             empty.setAlpha(0.45f);
             empty.setLineSpacing(0, 1.6f);
-            mineGrid.addView(empty, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            grid.addView(empty, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
             return;
         }
 
@@ -409,18 +472,18 @@ public class WallpaperPage extends Page {
             for (int j = 0; j < cols; j++) {
                 int idx = i + j;
                 if (idx < list.size()) {
-                    row.addView(imageCell(c, list.get(idx)),
+                    row.addView(imageCell(c, list.get(idx), dynamic),
                             Ui.lpm(0, LayoutParams.WRAP_CONTENT, 1f, j == 0 ? 0 : 10, 0, 0, 0));
                 } else {
                     row.addView(Ui.spacer(c), Ui.lpm(0, 1, 1f, j == 0 ? 0 : 10, 0, 0, 0));
                 }
             }
-            mineGrid.addView(row, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
+            grid.addView(row, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
                     0, 0, i == 0 ? 0 : 10, 0, 0));
         }
     }
 
-    private View imageCell(Context c, final String path) {
+    private View imageCell(Context c, final String path, final boolean dynamic) {
         FrameLayout box = Ui.frame(c);
         box.setBackground(Ui.glass(14f, 0x14203040, 0x1AFFFFFF));
 
@@ -431,12 +494,20 @@ public class WallpaperPage extends Page {
 
         ImageView iv = new ImageView(c);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        loadThumb(iv, path);
+        loadThumb(iv, dynamic ? DynamicWallpaperStore.coverPath(path) : path);
         col.addView(iv, Ui.lp(LayoutParams.MATCH_PARENT, 165));
 
-        boolean isDay = path.equals(prefs.getWallpaperImage(false));
-        boolean isNight = path.equals(prefs.getWallpaperImage(true));
-        String name = new File(path).getName();
+        boolean isDay = path.equals(dynamic ? prefs.getWallpaperVideo(false) : prefs.getWallpaperImage(false));
+        boolean isNight = path.equals(dynamic ? prefs.getWallpaperVideo(true) : prefs.getWallpaperImage(true));
+        String name = dynamic ? DynamicWallpaperStore.label(path) : new File(path).getName();
+        box.setContentDescription((dynamic ? "动态壁纸 " : "静态壁纸 ") + name);
+        if (dynamic) {
+            TextView type = Ui.text(c, "动态 · 无声循环", 10, Palette.TX, true);
+            type.setGravity(Gravity.CENTER);
+            type.setPadding(6, 4, 6, 4);
+            type.setBackgroundColor(0x663D6AA3);
+            col.addView(type, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
         TextView n = Ui.text(c, name, 11, Palette.TX, false);
         n.setSingleLine(true);
         n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -458,12 +529,14 @@ public class WallpaperPage extends Page {
 
         box.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
-                applyImage(path, false);
+                if (dynamic) applyVideo(path, false);
+                else applyImage(path, false);
             }
         });
         box.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View v) {
-                applyImage(path, true);
+                if (dynamic) applyVideo(path, true);
+                else applyImage(path, true);
                 return true;
             }
         });
@@ -477,7 +550,7 @@ public class WallpaperPage extends Page {
         del.setContentDescription("删除 " + name);
         del.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
-                confirmDelete(path);
+                confirmDelete(path, dynamic);
             }
         });
         box.addView(del, Ui.flpm(28, 28, Gravity.END | Gravity.TOP, 0, 6, 6, 0));
@@ -489,7 +562,7 @@ public class WallpaperPage extends Page {
     private View deleteOverlay;
 
     /** 删除确认浮层（内嵌 View，不用 PopupWindow / 系统 Dialog——车机 ROM 上会渲染成黑块）。 */
-    private void confirmDelete(final String path) {
+    private void confirmDelete(final String path, final boolean dynamic) {
         dismissDeleteOverlay();
         Context c = getContext();
 
@@ -502,9 +575,9 @@ public class WallpaperPage extends Page {
         panel.setPadding(30, 24, 30, 24);
         panel.setGravity(Gravity.CENTER);
 
-        panel.addView(Ui.text(c, "删除这张壁纸？", 17, Palette.TX, true));
+        panel.addView(Ui.text(c, dynamic ? "删除这张动态壁纸？" : "删除这张静态壁纸？", 17, Palette.TX, true));
 
-        TextView nm = Ui.text(c, new File(path).getName(), 12, Palette.TX, false);
+        TextView nm = Ui.text(c, dynamic ? DynamicWallpaperStore.label(path) : new File(path).getName(), 12, Palette.TX, false);
         nm.setAlpha(0.55f);
         nm.setSingleLine(true);
         nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -512,9 +585,9 @@ public class WallpaperPage extends Page {
         nm.setMaxWidth(360);
         panel.addView(nm, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 0, 6, 0, 0));
 
-        boolean inUse = path.equals(prefs.getWallpaperImage(false))
-                || path.equals(prefs.getWallpaperImage(true));
-        boolean ours = WallpaperStore.isManaged(c, path);
+        boolean inUse = path.equals(dynamic ? prefs.getWallpaperVideo(false) : prefs.getWallpaperImage(false))
+                || path.equals(dynamic ? prefs.getWallpaperVideo(true) : prefs.getWallpaperImage(true));
+        boolean ours = dynamic ? DynamicWallpaperStore.isManaged(c, path) : WallpaperStore.isManaged(c, path);
         String note = inUse
                 ? "正在用作昼间/夜间壁纸，删除后该槽位恢复预设。"
                 : (ours ? "文件会从车机存储里删掉。" : "只从列表里移除，U 盘上的原文件不动。");
@@ -534,7 +607,7 @@ public class WallpaperPage extends Page {
         btns.addView(confirmBtn(c, "删除", 0xE5B3261E, 0xFFFFFFFF, new OnClickListener() {
             public void onClick(View v) {
                 dismissDeleteOverlay();
-                deleteImage(path);
+                deleteImage(path, dynamic);
             }
         }), Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 12, 0, 0, 0));
         panel.addView(btns);
@@ -575,25 +648,28 @@ public class WallpaperPage extends Page {
     }
 
     /** 真删：列表 + 昼夜槽 + 缩略图缓存 + 文件（只删托管目录里的）。 */
-    private void deleteImage(String path) {
+    private void deleteImage(String path, boolean dynamic) {
         if (prefs == null) return;
 
-        ArrayList<String> list = prefs.getWallpaperList();
+        ArrayList<String> list = dynamic ? prefs.getDynamicWallpaperList() : prefs.getWallpaperList();
         boolean removed = list.remove(path);
-        if (removed) prefs.setWallpaperList(list);
+        if (removed) {
+            if (dynamic) prefs.setDynamicWallpaperList(list);
+            else prefs.setWallpaperList(list);
+        }
 
         boolean slotCleared = false;
-        if (path.equals(prefs.getWallpaperImage(false))) {
+        if (path.equals(dynamic ? prefs.getWallpaperVideo(false) : prefs.getWallpaperImage(false))) {
             prefs.clearWallpaperImage(false);
             slotCleared = true;
         }
-        if (path.equals(prefs.getWallpaperImage(true))) {
+        if (path.equals(dynamic ? prefs.getWallpaperVideo(true) : prefs.getWallpaperImage(true))) {
             prefs.clearWallpaperImage(true);
             slotCleared = true;
         }
 
         THUMB_CACHE.remove(path);
-        boolean fileGone = WallpaperStore.delete(getContext(), path);
+        boolean fileGone = dynamic ? DynamicWallpaperStore.delete(getContext(), path) : WallpaperStore.delete(getContext(), path);
         rebuild();
 
         if (listener != null) {
@@ -617,6 +693,19 @@ public class WallpaperPage extends Page {
         if (listener != null) {
             listener.onWallpaperChanged();
             listener.toast((night ? "夜间" : "昼间") + "壁纸已设置");
+        }
+    }
+
+    private void applyVideo(String path, boolean night) {
+        if (!DynamicWallpaperStore.isManaged(getContext(), path) || !new File(path).isFile()) {
+            if (listener != null) listener.toast("视频文件无法读取，请重新添加动态壁纸");
+            return;
+        }
+        prefs.setWallpaperVideo(night, path);
+        rebuild();
+        if (listener != null) {
+            listener.onWallpaperChanged();
+            listener.toast((night ? "夜间" : "昼间") + "动态壁纸已设置，回到主页自动循环");
         }
     }
 
@@ -715,11 +804,21 @@ public class WallpaperPage extends Page {
     /* ================= 文件选择器（逐层浏览，不自动递归扫描） ================= */
 
     private void showPicker() {
-        Context c = getContext();
-        if (picker != null) {
-            picker.setVisibility(VISIBLE);
+        showPicker(false);
+    }
+
+    private void showPicker(boolean dynamic) {
+        if (importing) {
+            if (listener != null) listener.toast("正在导入，请稍等");
             return;
         }
+        Context c = getContext();
+        if (picker != null) {
+            scanToken++;
+            removeView(picker);
+        }
+        pickerDynamic = dynamic;
+        picked.clear();
         picker = Ui.frame(c);
         picker.setBackgroundColor(0xF2080B12);
         // 底部多留出常驻 Dock 的高度，否则"加入壁纸列表"按钮会被 Dock 压住
@@ -755,6 +854,7 @@ public class WallpaperPage extends Page {
         close.setPadding(14, 8, 14, 8);
         close.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
+                scanToken++;
                 picker.setVisibility(GONE);
             }
         });
@@ -794,6 +894,10 @@ public class WallpaperPage extends Page {
             quick.addView(t, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 0, 0, 10, 0));
         }
         col.addView(quick, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 12, 0, 0));
+        TextView typeHint = Ui.text(c, dynamic
+                ? "添加动态壁纸：H.264 MP4 / 实况 JPG · 导入后无声循环 · 不支持的素材会说明原因"
+                : "添加静态壁纸：图片只作为静态背景显示", 12, Palette.TX, true);
+        col.addView(typeHint, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 10, 0, 0));
 
         /* 文件列表 */
         ScrollView sv = new ScrollView(c);
@@ -810,7 +914,7 @@ public class WallpaperPage extends Page {
         foot.setGravity(Gravity.CENTER_VERTICAL);
         pickedCount = Ui.text(c, "已选 0 张", 14, Palette.TX, true);
         foot.addView(pickedCount, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
-        TextView confirm = Ui.text(c, "加入壁纸列表", 15, Palette.TX, true);
+        TextView confirm = Ui.text(c, dynamic ? "加入动态壁纸" : "加入静态壁纸", 15, Palette.TX, true);
         confirm.setBackground(Ui.glass(13f, 0x3D4DA3FF, Palette.ACC));
         confirm.setPadding(24, 11, 24, 11);
         confirm.setOnClickListener(new OnClickListener() {
@@ -863,7 +967,7 @@ public class WallpaperPage extends Page {
             if (n.startsWith(".")) continue;
             if (f.isDirectory()) {
                 dirs.add(f);
-            } else if (isImage(n)) {
+            } else if (pickerDynamic ? isDynamicCandidate(n) : isImage(n)) {
                 if (shown < 300) {   // 单目录最多列 300 张
                     imgs.add(f);
                     shown++;
@@ -879,7 +983,8 @@ public class WallpaperPage extends Page {
         Collections.sort(imgs, byName);
 
         if (dirs.isEmpty() && imgs.isEmpty()) {
-            pickerList.addView(Ui.text(c, "此目录没有图片，可用「返回上级」换目录",
+            pickerList.addView(Ui.text(c, pickerDynamic ? "此目录没有 MP4 或 JPG，可用「返回上级」换目录"
+                    : "此目录没有图片，可用「返回上级」换目录",
                     13, Palette.TX, false),
                     Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 20, 0, 0));
             return;
@@ -916,7 +1021,7 @@ public class WallpaperPage extends Page {
         ImageView iv = new ImageView(c);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(0x22000000);
-        loadThumb(iv, path);
+        if (!pickerDynamic || isImage(f.getName())) loadThumb(iv, path);
         row.addView(iv, Ui.lp(96, 54));
 
         TextView name = Ui.text(c, f.getName(), 13, Palette.TX, false);
@@ -948,38 +1053,68 @@ public class WallpaperPage extends Page {
     }
 
     private void confirmPick() {
+        if (importing) return;
         if (picked.isEmpty()) {
             if (listener != null) listener.toast("还没选图片");
             return;
         }
         final Context app = getContext().getApplicationContext();
         final List<String> batch = new ArrayList<String>(picked);
+        final boolean dynamic = pickerDynamic;
+        importing = true;
         picked.clear();
         pickedCount.setText("已选 0 张");
         if (listener != null) listener.toast("正在导入 " + batch.size() + " 张…");
 
         new Thread(new Runnable() {
             public void run() {
-                final ArrayList<String> list = prefs.getWallpaperList();
-                int added = 0, failed = 0;
+                final ArrayList<String> imported = new ArrayList<String>();
+                final ArrayList<String> errors = new ArrayList<String>();
+                int failed = 0;
                 for (String src : batch) {
-                    String local = WallpaperStore.isManaged(app, src)
-                            ? src : WallpaperStore.importImage(app, src, "pick");
+                    String local = null;
+                    try {
+                        local = dynamic ? DynamicWallpaperStore.importVideo(app, src)
+                                : WallpaperStore.isManaged(app, src) ? src : WallpaperStore.importImage(app, src, "pick");
+                    } catch (Exception error) {
+                        errors.add(new File(src).getName() + "：" + (error instanceof java.io.IOException
+                                ? error.getMessage() : "视频无法读取，请先转为 H.264 MP4"));
+                    }
                     if (local == null) {
                         failed++;
                         continue;
                     }
-                    if (!list.contains(local)) {
-                        list.add(local);
-                        added++;
-                    }
+                    if (!imported.contains(local)) imported.add(local);
                 }
-                if (added > 0) prefs.setWallpaperList(list);
-                final int fAdded = added, fFailed = failed;
+                final int fFailed = failed;
                 main.post(new Runnable() {
                     public void run() {
+                        importing = false;
+                        ArrayList<String> list = dynamic ? prefs.getDynamicWallpaperList() : prefs.getWallpaperList();
+                        int fAdded = 0;
+                        for (String path : imported) {
+                            if (!list.contains(path)) {
+                                list.add(path);
+                                fAdded++;
+                            }
+                        }
+                        if (dynamic) prefs.setDynamicWallpaperList(list);
+                        else prefs.setWallpaperList(list);
+                        if (picker != null) picker.setVisibility(GONE);
+                        scanToken++;
                         rebuild();
+                        if (dynamic && !imported.isEmpty()) {
+                            libraryScroll.post(new Runnable() {
+                                public void run() {
+                                    libraryScroll.smoothScrollTo(0, dynamicPanel.getTop());
+                                }
+                            });
+                        }
                         if (listener == null) return;
+                        if (!errors.isEmpty()) {
+                            showImportErrors(fAdded, errors);
+                            return;
+                        }
                         if (fAdded > 0 && fFailed > 0) {
                             listener.toast("已导入 " + fAdded + " 张，" + fFailed + " 张失败");
                         } else if (fAdded > 0) {
@@ -1000,6 +1135,7 @@ public class WallpaperPage extends Page {
     /** 打开选择器时默认执行：后台扫描，找到的合格壁纸直接铺成网格。 */
     private void startAutoScan() {
         final int token = ++scanToken;
+        final boolean dynamic = pickerDynamic;
         pickerDir = null;
         if (pickerPath != null) pickerPath.setText("自动扫描：U 盘 + 车机");
         if (pickerList == null) return;
@@ -1012,7 +1148,7 @@ public class WallpaperPage extends Page {
 
         new Thread(new Runnable() {
             public void run() {
-                final List<ScanItem> found = scanWallpapers();
+                final List<ScanItem> found = scanWallpapers(dynamic, token);
                 main.post(new Runnable() {
                     public void run() {
                         if (token != scanToken || picker == null) return;
@@ -1028,9 +1164,11 @@ public class WallpaperPage extends Page {
         pickerList.removeAllViews();
         Context c = getContext();
         if (found.isEmpty()) {
-            pickerPath.setText("自动扫描：没有找到符合要求的图片");
+            pickerPath.setText(pickerDynamic ? "动态素材：未找到可读取的视频或实况照片"
+                    : "自动扫描：没有找到符合要求的图片");
             TextView t = Ui.text(c,
-                    "没有找到符合要求的图片。\n要求：横屏、分辨率 ≥ 1280×720；支持 jpg / png / bmp / webp。\n"
+                    (pickerDynamic ? "没有找到 MP4 或可识别的实况 JPG。\n可点上面的目录手动浏览；GIF、WebP 等请先转为 H.264 MP4。\n"
+                    : "没有找到符合要求的图片。\n要求：横屏、分辨率 ≥ 1280×720；支持 jpg / png / bmp / webp。\n")
                             + "也可以点上面的「相册 / 下载 / U 盘」手动浏览。",
                     13, Palette.TX, false);
             t.setAlpha(0.7f);
@@ -1039,7 +1177,7 @@ public class WallpaperPage extends Page {
                     LayoutParams.WRAP_CONTENT, 0, 0, 18, 0, 0));
             return;
         }
-        pickerPath.setText("扫描到 " + found.size() + " 张 · 点选后加入");
+        pickerPath.setText((pickerDynamic ? "动态素材：" : "静态图片：") + found.size() + " 张 · 点选后加入");
 
         int perRow = 4;
         for (int i = 0; i < found.size(); i += perRow) {
@@ -1067,7 +1205,7 @@ public class WallpaperPage extends Page {
         ImageView iv = new ImageView(c);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iv.setBackgroundColor(0x22000000);
-        loadThumb(iv, path);
+        if (!pickerDynamic || isImage(item.file.getName())) loadThumb(iv, path);
         cell.addView(iv, Ui.lp(LayoutParams.MATCH_PARENT, 150));
 
         TextView name = Ui.text(c, item.file.getName(), 11, Palette.TX, false);
@@ -1086,8 +1224,8 @@ public class WallpaperPage extends Page {
                         sel[0] ? 0x552E6BF0 : 0x0FFFFFFF,
                         sel[0] ? Palette.ACC : 0x14FFFFFF));
                 meta.setText(sel[0]
-                        ? "已选 · " + item.w + "×" + item.h
-                        : item.w + "×" + item.h + " · " + (item.usb ? "U 盘" : "车机"));
+                        ? "已选 · " + (pickerDynamic ? "动态素材" : item.w + "×" + item.h)
+                        : (pickerDynamic ? "动态素材" : item.w + "×" + item.h) + " · " + (item.usb ? "U 盘" : "车机"));
                 meta.setAlpha(sel[0] ? 1f : 0.55f);
             }
         };
@@ -1106,7 +1244,7 @@ public class WallpaperPage extends Page {
     }
 
     /** 扫描 U 盘 + 车机常见目录，返回符合壁纸要求的图片（去重、限量）。 */
-    private List<ScanItem> scanWallpapers() {
+    private List<ScanItem> scanWallpapers(boolean dynamic, int token) {
         LinkedHashMap<String, ScanItem> out = new LinkedHashMap<String, ScanItem>();
         Set<String> seen = new HashSet<String>();
         String usb = udiskRoot();
@@ -1132,7 +1270,8 @@ public class WallpaperPage extends Page {
 
         int visited = 0;
         for (int i = 0; i < roots.size() && out.size() < SCAN_MAX_RESULTS; i++) {
-            visited = walk(new File(roots.get(i)), 0, depths.get(i), out, seen, usb, visited);
+            if (token != scanToken) break;
+            visited = walk(new File(roots.get(i)), 0, depths.get(i), out, seen, usb, visited, dynamic, token);
             if (visited >= SCAN_MAX_VISITED) break;
         }
         return new ArrayList<ScanItem>(out.values());
@@ -1140,7 +1279,7 @@ public class WallpaperPage extends Page {
 
     private int walk(File dir, int depth, int maxDepth,
                      LinkedHashMap<String, ScanItem> out, Set<String> seen,
-                     String usb, int visitedCount) {
+                     String usb, int visitedCount, boolean dynamic, int token) {
         if (dir == null || !dir.isDirectory() || depth > maxDepth
                 || visitedCount >= SCAN_MAX_VISITED || out.size() >= SCAN_MAX_RESULTS) {
             return visitedCount;
@@ -1154,7 +1293,7 @@ public class WallpaperPage extends Page {
         if (fs == null) return visitedCount;
 
         for (File f : fs) {
-            if (visitedCount >= SCAN_MAX_VISITED || out.size() >= SCAN_MAX_RESULTS) break;
+            if (token != scanToken || visitedCount >= SCAN_MAX_VISITED || out.size() >= SCAN_MAX_RESULTS) break;
             String n = f.getName();
             if (n.startsWith(".")) continue;
             if (f.isDirectory()) {
@@ -1163,11 +1302,11 @@ public class WallpaperPage extends Page {
                         || n.equalsIgnoreCase("nisalog")) {
                     continue;
                 }
-                visitedCount = walk(f, depth + 1, maxDepth, out, seen, usb, visitedCount);
+                visitedCount = walk(f, depth + 1, maxDepth, out, seen, usb, visitedCount, dynamic, token);
                 continue;
             }
             visitedCount++;
-            if (!isImage(n)) continue;
+            if (dynamic ? !isDynamicCandidate(n) : !isImage(n)) continue;
 
             String path;
             try {
@@ -1178,7 +1317,15 @@ public class WallpaperPage extends Page {
             if (!seen.add(path)) continue;
             if (WallpaperStore.isManaged(getContext(), path)) continue;
             long len = f.length();
-            if (len <= 0 || len > SCAN_MAX_BYTES) continue;
+            if (len <= 0 || len > (dynamic ? WallpaperMedia.MAX_BYTES : SCAN_MAX_BYTES)) continue;
+            if (dynamic) {
+                try {
+                    WallpaperMedia.sourceRange(f);
+                    out.put(path, new ScanItem(f, 0, 0, usb != null && path.startsWith(usb)));
+                } catch (Exception ignored) {
+                }
+                continue;
+            }
 
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -1199,5 +1346,36 @@ public class WallpaperPage extends Page {
         String n = name.toLowerCase();
         return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
                 || n.endsWith(".bmp") || n.endsWith(".webp");
+    }
+
+    private static boolean isDynamicCandidate(String name) {
+        String lower = name.toLowerCase(java.util.Locale.US);
+        return lower.endsWith(".mp4") || lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+    }
+
+    private void showImportErrors(int added, List<String> errors) {
+        dismissDeleteOverlay();
+        final FrameLayout overlay = Ui.frame(getContext());
+        overlay.setBackgroundColor(0xCC080B12);
+        overlay.setClickable(true);
+        LinearLayout content = Ui.col(getContext());
+        content.setBackground(Ui.glass(18, 0xFF17202D, 0x33FFFFFF));
+        content.setPadding(24, 24, 24, 24);
+        content.addView(Ui.text(getContext(), "已导入 " + added + " 张，以下素材未加入", 16, Palette.TX, true));
+        ScrollView scroll = new ScrollView(getContext());
+        StringBuilder details = new StringBuilder();
+        for (String error : errors) details.append(error).append("\n\n");
+        TextView text = Ui.text(getContext(), details.toString(), 13, Palette.TX, false);
+        text.setLineSpacing(0, 1.4f);
+        scroll.addView(text);
+        content.addView(scroll, Ui.lpm(LayoutParams.MATCH_PARENT, 230, 0, 0, 16, 0, 16));
+        content.addView(confirmBtn(getContext(), "知道了", 0xFF315C8F, 0xFFFFFFFF, new OnClickListener() {
+            public void onClick(View view) {
+                dismissDeleteOverlay();
+            }
+        }));
+        overlay.addView(content, Ui.flGravity(700, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        addView(overlay, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        deleteOverlay = overlay;
     }
 }

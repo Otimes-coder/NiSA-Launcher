@@ -14,7 +14,7 @@ import io.github.ybshayu.ns.R;
 /**
  * 极简导航卡的"车模"（v2.9.0 起路面已按用户要求移除，只留车）。
  *
- * 车模 = 用户提供的香槟色 SUV 俯视图，昼夜双图（mm_car_suv / mm_car_suv_drak，
+ * 车模使用两张内置 SUV 俯视图（mm_car_suv / mm_car_suv_drak，
  * 同一几何：251×284，实车 bbox 144×208，MinimHome.rebuild() 重建时按 MinimSkin 选）。
  *
  * 布局约定（防遮挡的关键）：本视图由 {@link MinimNavCard} 放进竖向布局流的
@@ -24,13 +24,13 @@ import io.github.ybshayu.ns.R;
  *
  * v2.9.1（用户反馈"太大 + 下方留白"）：
  *  - 车模缩小到 v2.9.0 的 2/3（实车宽约卡宽 41%）；
- *  - 构造期扫描 alpha 求实车像素包围盒，绘制时只画 bbox 区域——原图四周的
+ *  - 构造期扫描 alpha 求实车像素包围盒，绘制时只画 bbox 区域——位图四周的
  *    透明边不再参与定位，车底正好贴住视图底缘（cj 信息条上方），
  *    下方不再有大片留白。
  */
 public class MinimCarView extends View {
 
-    /** 原图带透明边时的兜底比例（实车高/实车宽，144×208 实测）。 */
+    /** 位图带透明边时的兜底比例（实车高/实车宽，144×208 实测）。 */
     private static final float FALLBACK_H_OVER_W = 208f / 144f;
 
     /** v2.9.1：实车宽目标 = v2.9.0 的 62% × 2/3 ≈ 卡宽 41.3%；高度上限同步 ×2/3。 */
@@ -51,7 +51,7 @@ public class MinimCarView extends View {
         scanBbox();
     }
 
-    /** 原图 251×284 带透明边，扫描 alpha>8 的包围盒（实车约 144×208）。 */
+    /** 位图 251×284 带透明边，扫描 alpha>8 的包围盒（实车约 144×208）。 */
     private void scanBbox() {
         if (car == null) return;
         int w = car.getWidth(), h = car.getHeight();

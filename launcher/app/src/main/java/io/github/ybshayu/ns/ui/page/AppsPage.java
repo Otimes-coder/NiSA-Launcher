@@ -31,7 +31,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 应用抽屉（规范 §9/§12 + 对齐 参考桌面）。
+ * 应用抽屉（规范 §9/§12）。
  *
  * - 应用清单来自 PackageManager 动态查询（装了什么显示什么），规范 §12 的 17 个只决定排序与图标语义
  * - 安装/卸载/更新广播实时同步列表
@@ -380,7 +380,7 @@ public class AppsPage extends Page implements AppRepo.Listener {
         LinearLayout bar = Ui.row(c);
         bar.setGravity(Gravity.CENTER);
 
-        /* 「设为常用」——对齐 参考桌面 的 Dock 图钉，落到首页应用卡排序 */
+        /* 「设为常用」——落到首页应用卡排序 */
         final boolean fav = prefs != null && prefs.isFav(e.pkg);
         LinearLayout favBtn = menuBtn(c, fav ? IconPaths.CHECK : IconPaths.PIN,
                 fav ? "取消常用" : "设为常用", fav ? 0xE52E6BF0 : 0xE53A4450, 0xFFFFFFFF);
@@ -416,7 +416,7 @@ public class AppsPage extends Page implements AppRepo.Listener {
         scrim.addView(bar, Ui.flGravity(LayoutParams.WRAP_CONTENT,
                 LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         // 浮层挂在页面级而不是 tile 内：6 列网格的 tile 只有约 190 设计px 宽，
-        // 两个按钮并排放不下（参考桌面是 5 列、tile 更大，所以它能塞在 tile 里）。
+        // 两个按钮并排放不下。
         addView(scrim, new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         uninstallOverlay = scrim;

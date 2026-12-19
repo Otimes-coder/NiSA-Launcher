@@ -48,9 +48,9 @@ public class MusicCard extends LinearLayout {
     private static final float LYRIC_HI_WIDE = 42f, LYRIC_LO_WIDE = 16f;
     private static final float LYRIC_HI_COMPACT = 30f, LYRIC_LO_COMPACT = 12f;
 
-    /* v2.3.6：控制键改成参考图那种「竖条 + 实心三角」。原来的 IconPaths.PREV/NEXT 里
-     * 那条竖线是**开放路径**，fill 模式下画不出来（只有三角可见），所以这里自己定义
-     * 闭合矩形的竖条，填充后和参考图一致。 */
+    /* v2.3.6：控制键使用「竖条 + 实心三角」。原来的 IconPaths.PREV/NEXT 里
+     * 那条竖线是**开放路径**，fill 模式下画不出来（只有三角可见），所以这里定义
+     * 闭合矩形的竖条。 */
     private static final String I_PREV = "M4.5 5h2.6v14H4.5Z M19.5 5L9.2 12 19.5 19Z";
     private static final String I_PLAY = "M7 4.5L20 12 7 19.5Z";
     private static final String I_PAUSE = "M8 5h3v14H8Z M13.5 5h3v14h-3Z";
@@ -177,7 +177,7 @@ public class MusicCard extends LinearLayout {
         setCompact(false);
     }
 
-    /** 一个键：整块可点，图标居中（三块 weight=1 自动等分整行，对齐参考图）。 */
+    /** 一个键：整块可点，图标居中（三块 weight=1 自动等分整行）。 */
     private FrameLayout key(Context c, String path, boolean play, OnClickListener l) {
         FrameLayout box = Ui.frame(c);
         /* IconView 按 viewBox(24) 缩放，三角/竖条在 24 空间里只占 11~13，

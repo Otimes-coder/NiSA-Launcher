@@ -18,7 +18,7 @@ import io.github.ybshayu.ns.HsaeService;
  * 等于每秒 2 次全量刷新，384MB 车机上会把导航拖死。<br>
  * 所以这里只把数据屯在字段里，由 DataHub 每秒 refresh 时来 <b>读</b>。零额外 binder 调用。
  *
- * <p><b>wire 协议（autosdk 反编译 + 实车探针验证）</b>：
+ * <p><b>wire 协议（通过实车探针验证）</b>：
  * <pre>
  * 服务   com.hsae.auto.IBINDER_USB_MUSIC_MANAGER
  * 接口   com.hsae.autosdk.usb.music.IUsbMusicManager

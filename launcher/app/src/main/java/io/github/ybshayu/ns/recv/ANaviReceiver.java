@@ -92,17 +92,17 @@ public class ANaviReceiver extends BroadcastReceiver {
         } else if (keyType == KEY_GUIDE) {
             // v3.3.3: this Amap build delivers the usable distance in
             // SEG_REMAIN_DIS - NEXT_SEG_REMAIN_DIS stays 0 for the whole first
-            // leg, which is why the banner read "前方 0m" (参考桌面 reads the
-            // SEG_REMAIN_DIS one as well).
+            // leg, which is why the banner read "前方 0m"; SEG_REMAIN_DIS
+            // carries the usable distance in that case.
             int seg = intExtra(intent, "NEXT_SEG_REMAIN_DIS", -1);
             int segAlt = intExtra(intent, "SEG_REMAIN_DIS", -1);
             if (seg <= 0 && segAlt > 0) seg = segAlt;
-            /* v1.9.11（对齐参考桌面 manage/s/i/g.java）：个别高德版本用 65/66 表示左前/右前 */
+            /* v1.9.11：个别高德版本用 65/66 表示左前/右前 */
             int icon = intExtra(intent, "ICON", -1);
             int newIcon = intExtra(intent, "NEW_ICON", -1);
             if (icon == 65) icon = 4; else if (icon == 66) icon = 5;
             if (newIcon == 65) newIcon = 4; else if (newIcon == 66) newIcon = 5;
-            /* v1.9.11（参考桌面同款护栏）：CAMERA_SPEED < 20 视为无效，别拿 0/1 当限速显示 */
+            /* v1.9.11：CAMERA_SPEED < 20 视为无效，别拿 0/1 当限速显示 */
             int camSpeed = intExtra(intent, "CAMERA_SPEED", -1);
             if (camSpeed < 20) camSpeed = -1;
             /* v1.9.30：高德 10001 自带车辆经纬度（CAR_LATITUDE/CAR_LONGITUDE），
@@ -200,9 +200,8 @@ public class ANaviReceiver extends BroadcastReceiver {
     // ---------------------------------------------------------------- TMC
 
     /**
-     * v3.3.3: 13011 EXTRA_TMC_SEGMENT - per-segment traffic on the route ahead
-     * (the data 参考桌面 draws its traffic bar from). Field names follow the 参考桌面
-     * model (AMapLukuang) with snake/camel fallbacks; the raw payload is logged
+     * v3.3.3: 13011 EXTRA_TMC_SEGMENT - per-segment traffic on the route ahead.
+     * Field names support snake/camel fallbacks; the raw payload is logged
      * by DataHub.updateTmc so a real-car run can confirm them.
      */
     private boolean tmcRawLogged;
@@ -283,8 +282,7 @@ public class ANaviReceiver extends BroadcastReceiver {
             // log-20260916 shows valid/disabled frames alternating every
             // 20~60 s, and wiping on each disabled frame is what made the
             // lane card blink away. The 120 s freshness gate in HomeActivity
-            // is the single place that hides the card (参考桌面 hides only on its
-            // 60 s data-drought timer too).
+            // is the single place that hides the card.
             if (!root.optBoolean("drive_way_enabled", true)) {
                 return;
             }

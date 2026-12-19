@@ -17,10 +17,9 @@ public class LauncherApp extends Application {
     public void onCreate() {
         super.onCreate();
 
-        /* v1.7.8：整段恢复 参考桌面的防御式写法——**每步都包 try/catch**。
+        /* v1.7.8：启动步骤全部包 try/catch。
          * 这是 Application.onCreate，这里抛异常等于桌面根本起不来（车机就黑屏了），
-         * 参考桌面在实车上验证过的写法是"任何一步失败都不许中断启动"。
-         * 我移植时把它简化成了裸调用，属于把护栏拆了，退回 参考桌面的写法。 */
+         * 因此任何一步失败都不许中断启动。 */
         FlightLog fl = null;
         try {
             fl = FlightLog.get(this);
@@ -47,7 +46,7 @@ public class LauncherApp extends Application {
         installCrashHandler(fl);
     }
 
-    /** 崩溃兜底（参考桌面的 installCrashHandler：装兜底本身也不许把启动带崩）。 */
+    /** 崩溃兜底；安装兜底本身也不许把启动带崩。 */
     private static void installCrashHandler(final FlightLog fl) {
         try {
             final Thread.UncaughtExceptionHandler prev =

@@ -10,17 +10,16 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /**
- * 极简页（参考桌面 mode 2 对齐）的昼夜配色与"天光+远山"面板底。
+ * 极简页的昼夜配色与"天光+远山"面板底。
  *
  * 色值直接对齐原型 v2 的 CSS 变量（minimalism-mode-prototype.html）：
  * <pre>
  *   昼 面板 #D9E5F4 → #EDF3FA → #FFFFFF   文字 #2B3442 / #7C8798
  *   夜 面板 #141B27 → #121824 → #0F141E   文字 #F2F5F9 / #9EA8B8
  * </pre>
- * 面板顶部的远山剪影就是原型 {@code .card::after} 的等价物
- * （参考桌面实物则是 theme_minim_item_*_bg.png 642x1018 的浅色卡面）。
+ * 面板顶部的远山剪影对应原型 {@code .card::after}。
  *
- * 为什么独立一套、不走项目 Palette：极简页在参考桌面里是**完整皮肤**
+ * 为什么独立一套、不走项目 Palette：极简页是完整皮肤
  * （浅色卡面 + 深色文字），v5 深色玻璃那套套上去会完全不像，用户已就此纠偏。
  */
 public final class MinimSkin {
@@ -116,23 +115,23 @@ public final class MinimSkin {
         return night() ? 0x24FFFFFF : 0x1A232D3B;
     }
 
-    /* ---------- 卡面原图染色 ---------- */
+    /* ---------- 卡面资源染色 ---------- */
 
     /**
-     * 昼间把「参考桌面卡面原图」乘成雾灰用的颜色（{@link android.graphics.PorterDuff.Mode#MULTIPLY}）。
+     * 昼间把卡面位图乘成雾灰用的颜色（{@link android.graphics.PorterDuff.Mode#MULTIPLY}）。
      *
-     * <p>由 #D8DFE6 乘原图的白点 (244,246,250) 得 (207,215,226)，正是 v2.8.2 的目标卡面。
+     * <p>由 #D8DFE6 乘卡面的白点 (244,246,250) 得 (207,215,226)，正是 v2.8.2 的目标卡面。
      */
     private static final int CARD_TINT = 0xFFD8DFE6;
 
     /**
-     * v2.8.2：昼间给卡面原图乘一层雾灰，夜间原样不改。
+     * v2.8.2：昼间给卡面位图乘一层雾灰，夜间不处理。
      *
      * <p><b>为什么不是改 MinimSkin.panel()</b>：三张卡的底是
      * {@code mm_nav_bg.png} / {@code mm_music_bg.png} 这类 642×1018 的<b>不透明</b>
-     * 参考桌面原图（v2.8.2 实测 alpha 100% 不透明），{@code panel()} 是没人调用的死代码。
+     * 642×1018 不透明位图，{@code panel()} 是没人调用的死代码。
      * 所以降亮度只能作用在图上 —— 要么换一套图，要么运行时染色，这里选了后者：
-     * 原图的卡面渐变、四角淡蓝边全部保留，白点精确落到目标色，且可随着色板一处改。
+     * 卡面渐变、四角淡蓝边全部保留，白点精确落到目标色，且可随着色板一处改。
      *
      * <p>MULTIPLY 在 API 19 的 {@code BitmapDrawable} 上正常（软/硬渲染都支持）。
      */

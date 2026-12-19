@@ -74,7 +74,7 @@ public final class Palette {
                 (int) (ab + (bb - ab) * t));
     }
 
-    /* ================= 用户自定义颜色（对齐 参考桌面） =================
+    /* ================= 用户自定义颜色 =================
      * 10 个槽位，0 = 用 v5 默认值（即不做任何改动）。
      *   0/1 页面文字 昼/夜    2/3 首页文字 昼/夜    4/5 卡片底色 昼/夜
      *   6/7 车道箭头 昼/夜    8/9 推荐车道箭头 昼/夜
@@ -134,14 +134,22 @@ public final class Palette {
 
     /** 普通车道箭头色。 */
     public static int laneColor() {
-        int c = USER[night() ? SLOT_LANE_NIGHT : SLOT_LANE_DAY];
-        return c == 0 ? TX : c;
+        return laneColor(night(), TX);
+    }
+
+    public static int laneColor(boolean night, int defaultColor) {
+        int color = USER[night ? SLOT_LANE_NIGHT : SLOT_LANE_DAY];
+        return color == 0 ? defaultColor : color;
     }
 
     /** 推荐车道箭头色。 */
     public static int laneAdvColor() {
-        int c = USER[night() ? SLOT_LANE_ADV_NIGHT : SLOT_LANE_ADV_DAY];
-        return c == 0 ? ACC : c;
+        return laneAdvColor(night(), ACC);
+    }
+
+    public static int laneAdvColor(boolean night, int defaultColor) {
+        int color = USER[night ? SLOT_LANE_ADV_NIGHT : SLOT_LANE_ADV_DAY];
+        return color == 0 ? defaultColor : color;
     }
 
     /**
