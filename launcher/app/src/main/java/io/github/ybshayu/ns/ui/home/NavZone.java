@@ -157,8 +157,9 @@ public class NavZone extends FrameLayout {
                 (int) (120 * S), 0, (int) (10 * S), 0, 0, 0));
 
         tmcBar = new TmcBarView(c);
+        tmcBar.setVisibility(GONE);
         laneBox.addView(tmcBar, Ui.lpm(LinearLayout.LayoutParams.MATCH_PARENT,
-                (int) (44 * S), 0, (int) (10 * S), 0, 0, 0));
+                (int) (52 * S), 0, (int) (10 * S), 0, 0, 0));
 
         laneTip = Ui.text(c, "", TS_LANE_TIP, Palette.TX, true);
         laneTip.setAlpha(0.75f);
@@ -302,6 +303,8 @@ public class NavZone extends FrameLayout {
         lamp.hide();
         infoCard.setVisibility(GONE);
         laneBox.setVisibility(GONE);
+        laneRow.setVisibility(GONE);
+        laneTip.setVisibility(GONE);
         tmcBar.hide();
         tmcBar.setVisibility(GONE);
         laneRow.setLanes(null);
@@ -452,10 +455,19 @@ public class NavZone extends FrameLayout {
     private void updateLanes(DataHub hub) {
         laneRow.setColors(Palette.laneColor(), Palette.laneAdvColor(), 0x2EFFFFFF);
         laneRow.setLanes(hub.laneVisible() ? hub.lanes : null);
-        laneBox.setVisibility(laneRow.getLaneCount() > 0 ? VISIBLE : GONE);
+        boolean hasLanes = laneRow.getLaneCount() > 0;
+        laneRow.setVisibility(hasLanes ? VISIBLE : GONE);
         String recommendation = laneRow.getRecommendation();
         Ui.setText(laneTip, recommendation);
-        laneTip.setVisibility(recommendation.length() > 0 ? VISIBLE : GONE);
+        laneTip.setVisibility(hasLanes && recommendation.length() > 0 ? VISIBLE : GONE);
+        syncLaneBox();
+    }
+
+    /** 车道或前方路况任一有真实数据时，左侧路况卡都要露出来。 */
+    private void syncLaneBox() {
+        boolean any = laneRow.getVisibility() == VISIBLE
+                || tmcBar.getVisibility() == VISIBLE;
+        laneBox.setVisibility(any ? VISIBLE : GONE);
     }
 
     private void updateLamp(DataHub hub) {
@@ -464,10 +476,13 @@ public class NavZone extends FrameLayout {
 
     private void updateTmc(DataHub hub, boolean navigating) {
         DataHub.Tmc t = hub.tmc;
-        if (!navigating || !t.fresh() || !t.enabled || t.segs == null || t.segs.length == 0) {
+        /* 有高德 13011 真实分段就画路面；不要求导航条正处于「导航中」，
+         * 也不在没数据时补一条假路。navigating 仍留给调用方，避免误用旧签名。 */
+        if (!t.fresh() || !t.enabled || t.segs == null || t.segs.length == 0) {
             tmcBar.hide();
             tmcBar.setVisibility(GONE);
             lastTmcHash = Integer.MIN_VALUE;
+            syncLaneBox();
             return;
         }
         int n = t.segs.length;
@@ -478,6 +493,7 @@ public class NavZone extends FrameLayout {
         }
         if (h == lastTmcHash) {
             tmcBar.setVisibility(VISIBLE);
+            syncLaneBox();
             return;
         }
         lastTmcHash = h;
@@ -496,10 +512,12 @@ public class NavZone extends FrameLayout {
             tmcBar.hide();
             tmcBar.setVisibility(GONE);
             lastTmcHash = Integer.MIN_VALUE;
+            syncLaneBox();
             return;
         }
         tmcBar.setVisibility(VISIBLE);
         tmcBar.setSegments(st, ra, tmcTip(worst, t.residualDis));
+        syncLaneBox();
     }
 
     private static String tmcTip(int worst, int residualDis) {

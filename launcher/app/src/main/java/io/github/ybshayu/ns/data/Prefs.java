@@ -348,6 +348,20 @@ public final class Prefs {
         sp.edit().putBoolean(K_HOME_LOCK, on).apply();
     }
 
+    /* ---------- 音乐应用（空 = 车机自带播放器） ---------- */
+
+    private static final String K_MUSIC_PKG = "musicPkg";
+
+    /** 用户选中的第三方音乐应用包名；空串 = 继续用车机蓝牙 / USB / 收音机。 */
+    public String getMusicPkg() {
+        String s = sp.getString(K_MUSIC_PKG, "");
+        return s == null ? "" : s;
+    }
+
+    public void setMusicPkg(String pkg) {
+        sp.edit().putString(K_MUSIC_PKG, pkg == null ? "" : pkg).apply();
+    }
+
     /* ---------- 天气（高德官网接口，见 WeatherProvider） ---------- */
     private static final String K_WEA_MANUAL_ADCODE = "weaManualAdcode";
     private static final String K_WEA_MANUAL_NAME = "weaManualName";

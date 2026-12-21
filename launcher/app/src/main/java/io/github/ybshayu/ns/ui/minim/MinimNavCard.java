@@ -486,7 +486,7 @@ public class MinimNavCard extends RoundedCard {
 
     private void updateTmc(DataHub hub, boolean nav) {
         DataHub.Tmc t = hub.tmc;
-        if (!nav || !t.fresh() || !t.enabled || t.segs == null || t.segs.length == 0) {
+        if (!t.fresh() || !t.enabled || t.segs == null || t.segs.length == 0) {
             if (tmcBar.getVisibility() != GONE) {
                 tmcBar.setVisibility(GONE);
                 tmcBar.removeAllViews();

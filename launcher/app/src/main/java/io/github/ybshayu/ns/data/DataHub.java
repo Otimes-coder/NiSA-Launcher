@@ -313,6 +313,11 @@ public final class DataHub {
     /** v2.8.0：收音机槽。数据由 RadioClient 的 IRadioStateListener 驱动。 */
     public final Music radioSlot = new Music();
     /**
+     * 第三方音乐应用槽。只在用户选了某个已安装应用后由 {@link #now} 指向这里。
+     * 歌名 / 歌词只写入应用真正暴露出来的内容。
+     */
+    public final Music appSlot = new Music();
+    /**
      * v2.8.0：<b>当前该显示的槽</b>，UI 一律读它。
      *
      * <p>音源是蓝牙时它就是 {@link #music} 本身（<b>同一引用，零拷贝</b>），
@@ -406,6 +411,11 @@ public final class DataHub {
         weatherProvider.start();
         connectBtMusic();
         connectExtraSources();
+        if (usingAppMusic()) {
+            now = appSlot;
+            curSource = AppMusic.SRC_APP;
+            appSlot.source = AppMusic.SRC_APP;
+        }
         main.postDelayed(keyTypeDump, 60000);
         /* v2.1.5：服务层看门狗（首次巡检在 30 秒后，给各 provider 自己连接的时间） */
         main.removeCallbacks(healthTick);
@@ -620,6 +630,21 @@ public final class DataHub {
             if (radioClient == null) connectRadio();
         }
 
+        /* 用户选了第三方音乐应用：卡片只跟这个应用，不再跟车机蓝牙 / USB / 收音机。 */
+        String appPkg = musicAppPkg();
+        if (appPkg.length() > 0) {
+            if (!AppMusic.installed(ctx, appPkg)) {
+                prefs.setMusicPkg("");
+            } else {
+                appSlot.source = AppMusic.SRC_APP;
+                Music beforeApp = now;
+                now = appSlot;
+                curSource = AppMusic.SRC_APP;
+                if (beforeApp != now) notifyMusic();
+                return;
+            }
+        }
+
         /* USB：从 Client 缓存搬进槽。不管当前音源是不是 USB 都保持新鲜，
          * 这样切过去的第一秒就有正确数据。 */
         if (usbClient != null) {
@@ -642,10 +667,18 @@ public final class DataHub {
             }
         }
 
-        if (sourceClient == null) return;
+        if (sourceClient == null) {
+            /* 从第三方应用切回车机、但音源服务还没连上时，先回到蓝牙槽，避免卡片停在应用数据上。 */
+            if (now == appSlot) {
+                now = music;
+                curSource = SourceClient.SRC_BT_MUSIC;
+                notifyMusic();
+            }
+            return;
+        }
         int src = sourceClient.current();
         if (src < 0) return;              // 读失败：保持原状，不要乱切
-        if (src == curSource) return;     // 没变：什么都不做（避免无谓刷新）
+        if (src == curSource && now != appSlot) return;     // 没变：什么都不做（避免无谓刷新）
 
         Music before = now;
         curSource = src;
@@ -693,7 +726,86 @@ public final class DataHub {
 
     /** v2.8.0：当前音源（SourceConst.App ordinal）。UI 用它决定要不要显示音乐卡。 */
     public int currentSource() {
+        if (usingAppMusic()) return AppMusic.SRC_APP;
         return curSource;
+    }
+
+    public String musicAppPkg() {
+        return prefs == null ? "" : prefs.getMusicPkg();
+    }
+
+    public boolean usingAppMusic() {
+        return musicAppPkg().length() > 0;
+    }
+
+    public String musicAppLabel() {
+        String pkg = musicAppPkg();
+        return pkg.length() == 0 ? "" : AppMusic.labelOf(ctx, pkg);
+    }
+
+    /** 设置页改完音乐应用后立刻切槽，并清掉上一应用留下的歌名歌词。 */
+    public void applyMusicAppPref() {
+        synchronized (appSlot) {
+            appSlot.title = "";
+            appSlot.artist = "";
+            appSlot.album = "";
+            appSlot.lyricLine = "";
+            appSlot.durationMs = 0;
+            appSlot.realPosMs = -1;
+            appSlot.playing = false;
+            appSlot.source = AppMusic.SRC_APP;
+        }
+        if (usingAppMusic()) {
+            now = appSlot;
+            curSource = AppMusic.SRC_APP;
+        } else if (now == appSlot) {
+            now = music;
+            curSource = SourceClient.SRC_BT_MUSIC;
+        }
+        notifyMusic();
+    }
+
+    /**
+     * 通知 / 远程控制 / 无障碍写入第三方应用的播放快照。
+     * 空参数表示这一路没带来该字段，保留旧值。
+     */
+    public void applyAppMusicMeta(String title, String artist, String lyric,
+                                  long durationMs, Boolean playing) {
+        if (!usingAppMusic()) return;
+        synchronized (appSlot) {
+            appSlot.source = AppMusic.SRC_APP;
+            if (title != null && title.length() > 0 && !title.equals(appSlot.title)) {
+                appSlot.title = title;
+                appSlot.lyricLine = "";
+                appSlot.playedMs = 0;
+                appSlot.trackStartMs = android.os.SystemClock.elapsedRealtime();
+            }
+            if (artist != null && artist.length() > 0) appSlot.artist = artist;
+            if (lyric != null && lyric.length() > 0) appSlot.lyricLine = lyric;
+            if (durationMs > 0) appSlot.durationMs = durationMs;
+            if (playing != null) {
+                boolean p = playing.booleanValue();
+                if (p != appSlot.playing) {
+                    appSlot.playing = p;
+                    if (p) appSlot.trackStartMs = android.os.SystemClock.elapsedRealtime();
+                    else appSlot.playedMs += android.os.SystemClock.elapsedRealtime()
+                            - appSlot.trackStartMs;
+                }
+            }
+            if (appSlot.title.length() > 0) {
+                appSlot.lastMetaAt = android.os.SystemClock.elapsedRealtime();
+            }
+        }
+        notifyMusic();
+    }
+
+    public void applyAppMusicProgress(long posMs, long durMs) {
+        if (!usingAppMusic()) return;
+        synchronized (appSlot) {
+            if (durMs > 0) appSlot.durationMs = durMs;
+            appSlot.realPosMs = Math.max(0, posMs);
+        }
+        notifyMusic();
     }
 
     /** 自检结果回调（异步，2.5 秒后出结论）。 */
@@ -766,6 +878,7 @@ public final class DataHub {
 
     /** v2.8.0：进度条跳转，按当前音源分发。FM 没有进度，忽略。 */
     public void seekTo(long posMs) {
+        if (usingAppMusic()) return;
         if (curSource == SourceClient.SRC_RADIO) return;
         if (curSource == SourceClient.SRC_USB_MUSIC) {
             if (usbClient != null) usbClient.seek(posMs);
@@ -1104,6 +1217,10 @@ public final class DataHub {
     }
 
     public void musicPrev() {
+        if (usingAppMusic()) {
+            AppMusic.sendKey(ctx, musicAppPkg(), android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+            return;
+        }
         if (curSource == SourceClient.SRC_RADIO) {
             fl().log("RADIO", "指令 prev, binder=" + (radioClient != null ? "已连接" : "未连接"));
             if (radioClient != null) radioClient.prev();
@@ -1124,6 +1241,10 @@ public final class DataHub {
     }
 
     public void musicNext() {
+        if (usingAppMusic()) {
+            AppMusic.sendKey(ctx, musicAppPkg(), android.view.KeyEvent.KEYCODE_MEDIA_NEXT);
+            return;
+        }
         if (curSource == SourceClient.SRC_RADIO) {
             fl().log("RADIO", "指令 next, binder=" + (radioClient != null ? "已连接" : "未连接"));
             if (radioClient != null) radioClient.next();
@@ -1144,6 +1265,12 @@ public final class DataHub {
     }
 
     public void musicPlayPause() {
+        if (usingAppMusic()) {
+            AppMusic.sendKey(ctx, musicAppPkg(), android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            appSlot.playing = !appSlot.playing;
+            notifyMusic();
+            return;
+        }
         if (curSource == SourceClient.SRC_RADIO) {
             if (radioClient == null) return;
             if (radioPlaying) {
