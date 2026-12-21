@@ -397,7 +397,7 @@ public class NavCard extends FrameLayout {
 
     private void updateTmc(DataHub hub, boolean navigating) {
         DataHub.Tmc t = hub.tmc;
-        if (!navigating || !t.fresh() || !t.enabled || t.segs == null || t.segs.length == 0) {
+        if (!t.fresh() || !t.enabled || t.segs == null || t.segs.length == 0) {
             if (tmcBar.getVisibility() != GONE) tmcBar.setVisibility(GONE);
             lastTmcHash = Integer.MIN_VALUE;
             updateBottomRow();

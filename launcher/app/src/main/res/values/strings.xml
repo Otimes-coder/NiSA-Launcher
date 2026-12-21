@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NiSA桌面</string>
+    <string name="music_access_desc">读取所选音乐应用界面上正在显示的歌词。仅在该应用自己把歌词画出来时有效。</string>
 </resources>

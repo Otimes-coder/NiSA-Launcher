@@ -52,6 +52,7 @@ public class HomeScreen extends FrameLayout {
         void onMusicToggle();
         void onMusicPrev();
         void onMusicNext();
+        void onMusicOpen();
         void onSeek(float ratio);
         void onWeatherRefresh();
         /** 极简导航卡的 X：结束高德导航（发 10010）。 */
@@ -255,6 +256,10 @@ public class HomeScreen extends FrameLayout {
 
             public void onMusicNext() {
                 l.onMusicNext();
+            }
+
+            public void onMusicOpen() {
+                l.onMusicOpen();
             }
         });
         appCard.setListener(new AppCard.Listener() {

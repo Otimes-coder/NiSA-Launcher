@@ -203,14 +203,16 @@ public class MinimMusicCard extends RoundedCard {
         DataHub.Music m = hub.now;
         int src = hub.currentSource();
         boolean bt = hub.isBtMusicConnected();
-        boolean live = m.hasData() || (src == 4 && bt);
+        boolean app = src == io.github.ybshayu.ns.data.AppMusic.SRC_APP;
+        boolean live = m.hasData() || (src == 4 && bt) || app;
 
         /* 音源芯片：当前音源高亮。只在音源变化时重设背景（v1.9.29 的增量更新原则）。 */
         if (src != lastSrc) {
             lastSrc = src;
             for (int i = 0; i < srcTags.length; i++) {
                 if (srcTags[i] == null) continue;
-                boolean on = (i == 0 && src == 4) || (i == 1 && src == 2) || (i == 2 && src == 1);
+                boolean on = src != io.github.ybshayu.ns.data.AppMusic.SRC_APP
+                        && ((i == 0 && src == 4) || (i == 1 && src == 2) || (i == 2 && src == 1));
                 srcTags[i].setTextColor(on ? MinimSkin.acc() : MinimSkin.tx3());
                 srcTags[i].setBackground(Ui.glass(8f, on ? MinimSkin.accBg() : MinimSkin.chipFill(false),
                         on ? MinimSkin.acc() : MinimSkin.chipBrd(false)));
@@ -229,6 +231,11 @@ public class MinimMusicCard extends RoundedCard {
         } else if (src == 4 && bt) {
             Ui.setText(title, "蓝牙已连接");
             Ui.setText(artist, "等待曲目信息…");
+        } else if (app) {
+            String label = hub.musicAppLabel();
+            Ui.setText(title, label.length() > 0 ? label : "音乐应用");
+            Ui.setText(artist, io.github.ybshayu.ns.data.AppMusic.listenerEnabled(getContext())
+                    ? "等待曲目信息…" : "请打开通知使用权");
         } else {
             Ui.setText(title, "未在播放");
             Ui.setText(artist, src == 1 ? "收音机" : src == 2 ? "USB 音乐" : "手机连接蓝牙后可控制播放");
@@ -256,6 +263,10 @@ public class MinimMusicCard extends RoundedCard {
         if (!live) ltxt = src == 1 ? "收音机 · 未在播放"
                 : src == 2 ? "USB · 未在播放" : "蓝牙音乐 · 未连接";
         else if (ly.length() > 0) ltxt = m.playing ? ly : "已暂停 · " + ly;
+        else if (app) ltxt = m.hasData()
+                ? (m.playing ? "正在播放" : "已暂停")
+                : (io.github.ybshayu.ns.data.AppMusic.listenerEnabled(getContext())
+                ? "未在播放" : "请打开通知使用权");
         else ltxt = m.playing ? "正在播放" : "已暂停";
         if (!ltxt.equals(lastLyricText)) {
             lastLyricText = ltxt;

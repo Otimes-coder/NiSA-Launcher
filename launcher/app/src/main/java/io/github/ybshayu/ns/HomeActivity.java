@@ -587,6 +587,12 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 hub.musicNext();
             }
 
+            public void onMusicOpen() {
+                String pkg = hub.musicAppPkg();
+                if (pkg.length() == 0) return;
+                launchPkg(pkg, hub.musicAppLabel());
+            }
+
             public void onSeek(float ratio) {
                 DataHub.Music m = hub.now;
                 if (m.durationMs > 0) {
@@ -791,6 +797,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
             /** v1.0.2 第 6 项：主页锁定开关变化即刻生效。 */
             public void onHomeLockChanged() {
                 refreshHomeLockDesc();
+            }
+
+            public void onMusicAppChanged() {
+                hub.applyMusicAppPref();
+                refresh();
             }
 
             public void onOpenPage(int which) {

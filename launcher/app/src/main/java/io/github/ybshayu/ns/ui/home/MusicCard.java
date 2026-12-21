@@ -42,6 +42,8 @@ public class MusicCard extends LinearLayout {
         void onMusicToggle();
 
         void onMusicNext();
+
+        void onMusicOpen();
     }
 
     /** 歌词字号上下限（设计单位 px）：宽档 / 窄档。 */
@@ -174,6 +176,12 @@ public class MusicCard extends LinearLayout {
         addView(keys, Ui.lpm(LayoutParams.MATCH_PARENT, 56, 0, 0, 0, 0, 0));
 
         playIcon = (IconView) keyBox[1].getChildAt(0);
+        setClickable(true);
+        setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                if (listener != null) listener.onMusicOpen();
+            }
+        });
         setCompact(false);
     }
 
@@ -231,11 +239,11 @@ public class MusicCard extends LinearLayout {
             updateNonBt(m);
             return;
         }
-        updateBt(m);
+        updateBt(m, hub);
     }
 
-    /** 蓝牙：原有逻辑原样保留。 */
-    private void updateBt(DataHub.Music m) {
+    /** 蓝牙：原有逻辑原样保留。第三方音乐应用走同一套歌词版式。 */
+    private void updateBt(DataHub.Music m, DataHub hub) {
         if (midCol.getVisibility() != GONE) {
             midCol.setVisibility(GONE);
             lyric.setVisibility(VISIBLE);
@@ -243,12 +251,19 @@ public class MusicCard extends LinearLayout {
         boolean has = m.hasData();
 
         if (!has) {
-            if (!"未连接".equals(title.getText().toString())) {
-                title.setText("未连接");
+            boolean app = hub.usingAppMusic();
+            String idleTitle = app ? hub.musicAppLabel() : "未连接";
+            if (idleTitle.length() == 0) idleTitle = "未连接";
+            if (!idleTitle.equals(title.getText().toString())) {
+                title.setText(idleTitle);
                 title.setAlpha(0.5f);
             }
             artist.setText("");
-            showPlaceholder("未在播放");
+            String hint = "未在播放";
+            if (app && !io.github.ybshayu.ns.data.AppMusic.listenerEnabled(getContext())) {
+                hint = "请打开通知使用权";
+            }
+            showPlaceholder(hint);
             if (timeLabel.getText().length() > 0) timeLabel.setText("");
             setPlaying(false);
             setDimKeys(true);
@@ -264,7 +279,12 @@ public class MusicCard extends LinearLayout {
         if (!a.equals(artist.getText().toString())) artist.setText(a);
 
         String lyr = m.lyricLine == null ? "" : m.lyricLine;
-        setLyric(lyr.length() > 0 ? lyr : t);
+        /* 第三方应用没暴露歌词时只显示歌名，不编造歌词。蓝牙仍沿用「没词就显示歌名」。 */
+        if (hub.usingAppMusic()) {
+            setLyric(lyr.length() > 0 ? lyr : (t.length() > 0 ? t : "正在播放"));
+        } else {
+            setLyric(lyr.length() > 0 ? lyr : t);
+        }
 
         setPlaying(m.playing);
         int totalSec = (int) (m.durationMs / 1000);

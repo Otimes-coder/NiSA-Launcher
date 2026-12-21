@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -15,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import io.github.ybshayu.ns.data.AppMusic;
 import io.github.ybshayu.ns.data.DataHub;
 import io.github.ybshayu.ns.data.Health;
 import io.github.ybshayu.ns.data.Prefs;
@@ -25,6 +27,12 @@ import io.github.ybshayu.ns.ui.Ui;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 设置页（规范 §9 + 对齐 参考桌面）。
@@ -41,6 +49,8 @@ public class SettingsPage extends Page {
         void onNavInfoChanged();
         /** v1.0.2 第 6 项：主页锁定开关变了，Activity 立即生效。 */
         void onHomeLockChanged();
+        /** 用户改了音乐应用（空 = 车机自带）。 */
+        void onMusicAppChanged();
         void onColorsChanged();
         void onWeatherCity(int adcode, String name);
         void onWeatherRefresh();
@@ -146,6 +156,7 @@ public class SettingsPage extends Page {
         /* v1.0.2 第 6 项：锁定当前主页。开启后左右滑动不再切换主页；
          * 副文字实时显示当前主页样式，用户仍可从设置里的入口主动更换。 */
         c1.addView(lockRow(c), Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        c1.addView(musicRow(c), Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         c1.addView(link(c, "场景助手", "上车欢迎 · 下班回家…", 1));
         c1.addView(link(c, "壁纸", "昼夜双槽 · U 盘导入", 2));
         c1.addView(weatherRow(c));
@@ -545,6 +556,231 @@ public class SettingsPage extends Page {
         if (listener != null) {
             listener.toast("已保存");
         }
+    }
+
+    /* ---------- 音乐应用 ---------- */
+
+    private TextView musicDesc;
+    private FrameLayout musicOverlay;
+
+    private View musicRow(Context c) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(2, 11, 2, 11);
+        r.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                showMusicPicker();
+            }
+        });
+
+        LinearLayout texts = Ui.col(c);
+        texts.addView(Ui.text(c, "音乐应用", 14, Palette.TX, false));
+        musicDesc = Ui.text(c, "车机自带播放器", 11, Palette.TX, false);
+        musicDesc.setAlpha(0.4f);
+        texts.addView(musicDesc, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT, 0, 0, 2, 0, 0));
+        r.addView(texts, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = Ui.text(c, "›", 18, Palette.TX, false);
+        arrow.setAlpha(0.35f);
+        r.addView(arrow);
+
+        FrameLayout box = Ui.frame(c);
+        box.addView(r, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        View line = new View(c);
+        line.setBackgroundColor(0x12FFFFFF);
+        box.addView(line, Ui.flpm(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, 0));
+        refreshMusicDesc();
+        return box;
+    }
+
+    private void refreshMusicDesc() {
+        if (musicDesc == null || prefs == null) return;
+        String pkg = prefs.getMusicPkg();
+        if (pkg.length() == 0) {
+            musicDesc.setText("车机自带播放器 · 蓝牙 / USB / 收音机");
+            return;
+        }
+        String label = AppMusic.labelOf(getContext(), pkg);
+        String extra = AppMusic.listenerEnabled(getContext())
+                ? "已跟随该应用" : "需打开通知使用权";
+        musicDesc.setText(label + " · " + extra);
+    }
+
+    private void showMusicPicker() {
+        dismissMusicPicker();
+        final Context c = getContext();
+        FrameLayout scrim = Ui.frame(c);
+        scrim.setBackgroundColor(0xE6080B12);
+        scrim.setPadding(30, 30, 30, 30 + DOCK_SPACE);
+        scrim.setClickable(true);
+
+        LinearLayout col = Ui.col(c);
+        scrim.addView(col, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        LinearLayout head = Ui.row(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(c, "选择音乐应用", 20, Palette.TX, true));
+        head.addView(Ui.spacer(c));
+        TextView close = Ui.text(c, "关闭", 14, Palette.TX, false);
+        close.setBackground(Ui.glass(12f, 0x0FFFFFFF, 0x28FFFFFF));
+        close.setPadding(18, 10, 18, 10);
+        close.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                dismissMusicPicker();
+            }
+        });
+        head.addView(close);
+        col.addView(head, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        TextView hint = Ui.text(c,
+                "默认使用车机自带播放器。选其它应用后，音乐卡跟随该应用；"
+                        + "歌词只在应用自己通过通知或界面提供时显示。",
+                12, Palette.TX, false);
+        hint.setAlpha(0.55f);
+        hint.setLineSpacing(0, 1.4f);
+        col.addView(hint, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 10, 0, 8));
+
+        LinearLayout perms = Ui.row(c);
+        TextView nls = Ui.text(c, AppMusic.listenerEnabled(c) ? "通知使用权已开" : "打开通知使用权",
+                13, Palette.TX, true);
+        nls.setBackground(Ui.chip());
+        nls.setPadding(14, 8, 14, 8);
+        nls.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                AppMusic.openListenerSettings(c);
+            }
+        });
+        perms.addView(nls);
+        TextView acc = Ui.text(c, AppMusic.accessEnabled(c) ? "歌词无障碍已开" : "打开歌词无障碍",
+                13, Palette.TX, false);
+        acc.setBackground(Ui.glass(12f, 0x0FFFFFFF, 0x28FFFFFF));
+        acc.setPadding(14, 8, 14, 8);
+        acc.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                AppMusic.openAccessSettings(c);
+            }
+        });
+        perms.addView(acc, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 10, 0, 0, 0));
+        col.addView(perms, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 10));
+
+        ScrollView sv = new ScrollView(c);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout list = Ui.col(c);
+        sv.addView(list, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        col.addView(sv, Ui.lpm(LayoutParams.MATCH_PARENT, 0, 1f, 0, 0, 0, 0));
+
+        String cur = prefs == null ? "" : prefs.getMusicPkg();
+        list.addView(musicPickRow(c, "", "车机自带播放器", "蓝牙 · USB · 收音机", cur.length() == 0),
+                Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 8));
+
+        List<String[]> apps = installedMusicChoices(c);
+        for (int i = 0; i < apps.size(); i++) {
+            String[] a = apps.get(i);
+            list.addView(musicPickRow(c, a[0], a[1], a[0], a[0].equals(cur)),
+                    Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 8));
+        }
+
+        ViewGroup root = (host != null && host.overlayHost() != null)
+                ? host.overlayHost() : this;
+        root.addView(scrim, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        scrim.bringToFront();
+        musicOverlay = scrim;
+    }
+
+    private View musicPickRow(final Context c, final String pkg, String label,
+                              String sub, boolean selected) {
+        LinearLayout row = Ui.row(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(14, 12, 14, 12);
+        row.setBackground(Ui.glass(12f, selected ? 0x334DA3FF : 0x14FFFFFF,
+                selected ? Palette.ACC : 0x22FFFFFF));
+        LinearLayout texts = Ui.col(c);
+        texts.addView(Ui.text(c, label, 15, Palette.TX, true));
+        TextView d = Ui.text(c, sub, 11, Palette.TX, false);
+        d.setAlpha(0.45f);
+        texts.addView(d);
+        row.addView(texts, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
+        if (selected) row.addView(Ui.text(c, "当前", 12, Palette.ACC, true));
+        row.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                if (prefs != null) prefs.setMusicPkg(pkg);
+                refreshMusicDesc();
+                dismissMusicPicker();
+                if (listener != null) {
+                    listener.onMusicAppChanged();
+                    listener.toast(pkg.length() == 0 ? "音乐：车机自带播放器"
+                            : "音乐：" + AppMusic.labelOf(c, pkg));
+                }
+            }
+        });
+        return row;
+    }
+
+    /** 已安装可启动应用；声明了音乐类别的排在前面。不写死任何一家播放器。 */
+    private static List<String[]> installedMusicChoices(Context c) {
+        PackageManager pm = c.getPackageManager();
+        Set<String> musicPkgs = new HashSet<String>();
+        try {
+            Intent mi = new Intent(Intent.ACTION_MAIN);
+            mi.addCategory(Intent.CATEGORY_APP_MUSIC);
+            List<ResolveInfo> ms = pm.queryIntentActivities(mi, 0);
+            if (ms != null) {
+                for (int i = 0; i < ms.size(); i++) {
+                    if (ms.get(i).activityInfo != null) {
+                        musicPkgs.add(ms.get(i).activityInfo.packageName);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        ArrayList<String[]> out = new ArrayList<String[]>();
+        HashSet<String> seen = new HashSet<String>();
+        try {
+            Intent launch = new Intent(Intent.ACTION_MAIN);
+            launch.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> all = pm.queryIntentActivities(launch, 0);
+            if (all != null) {
+                for (int i = 0; i < all.size(); i++) {
+                    ResolveInfo ri = all.get(i);
+                    if (ri.activityInfo == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg == null || pkg.equals(c.getPackageName()) || seen.contains(pkg)) continue;
+                    seen.add(pkg);
+                    CharSequence lab = ri.loadLabel(pm);
+                    String label = lab == null ? pkg : lab.toString();
+                    boolean music = musicPkgs.contains(pkg) || looksLikeMusic(label, pkg);
+                    out.add(new String[]{pkg, label, music ? "1" : "0"});
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        Collections.sort(out, new Comparator<String[]>() {
+            public int compare(String[] a, String[] b) {
+                int ma = "1".equals(a[2]) ? 0 : 1;
+                int mb = "1".equals(b[2]) ? 0 : 1;
+                if (ma != mb) return ma - mb;
+                return a[1].compareToIgnoreCase(b[1]);
+            }
+        });
+        return out;
+    }
+
+    private static boolean looksLikeMusic(String label, String pkg) {
+        String s = ((label == null ? "" : label) + " " + (pkg == null ? "" : pkg)).toLowerCase();
+        return s.indexOf("音乐") >= 0 || s.indexOf("music") >= 0
+                || s.indexOf("radio") >= 0;
+    }
+
+    private void dismissMusicPicker() {
+        if (musicOverlay == null) return;
+        ViewParent pr = musicOverlay.getParent();
+        if (pr instanceof ViewGroup) ((ViewGroup) pr).removeView(musicOverlay);
+        musicOverlay = null;
     }
 
     /* ---------- 天气 ---------- */
@@ -1066,6 +1302,7 @@ public class SettingsPage extends Page {
     /** 离开页面时收起浮层（城市选择 / 网络诊断）。 */
     public void dismissOverlays() {
         dismissChangelog();
+        dismissMusicPicker();
         if (cityOverlay != null) cityOverlay.setVisibility(GONE);
         if (diagOverlay != null) {
             ViewGroup p = (ViewGroup) diagOverlay.getParent();
@@ -1086,5 +1323,6 @@ public class SettingsPage extends Page {
         setToggleState(switches[3], p.getHomeLock());
         refreshSwatches();
         refreshCityChips();
+        refreshMusicDesc();
     }
 }
