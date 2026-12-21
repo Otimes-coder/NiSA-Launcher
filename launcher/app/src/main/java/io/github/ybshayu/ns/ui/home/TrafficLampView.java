@@ -13,15 +13,15 @@ import android.view.View;
 import io.github.ybshayu.ns.ui.Palette;
 
 /**
- * 红绿灯卡（v1.7.2，1:1 移植 参考桌面 的 TLLampView）。
+ * 红绿灯卡（v1.7.2）。
  *
- * 版式与参考桌面完全一致：
+ * 版式：
  * <ul>
  *   <li>左侧两颗竖排灯泡（x = 宽 16%，红 31% / 绿 69% 高度处），亮的带光晕 + 白圈</li>
  *   <li>右侧大数字（x = 宽 63%，y = 高 60%，字号 = 高 58%），3 位数自动缩排不溢出</li>
  *   <li>数字下面一行「红灯 / 绿灯」（字号 = 高 18%）</li>
  * </ul>
- * 卡片尺寸按 参考桌面的 220×150 缩放 2/3 = 147×100（本项目设计空间 1280×720）。
+ * 卡片尺寸按 220×150 缩放 2/3 = 147×100（本项目设计空间 1280×720）。
  */
 public class TrafficLampView extends View {
 
@@ -60,8 +60,8 @@ public class TrafficLampView extends View {
 
         int active = red ? Palette.RED : Palette.GRN2;
 
-        /* 外壳：主题玻璃（参考桌面 v2.6.1 起的做法，不用死黑块）。
-         * 圆角 28 是 参考桌面的 1920 空间值，缩放 2/3 → 19。 */
+        /* 外壳：主题玻璃，不用死黑块。
+         * 圆角 28 是 1920 基准空间值，缩放 2/3 → 19。 */
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Palette.card());
@@ -73,13 +73,13 @@ public class TrafficLampView extends View {
         canvas.drawRoundRect(house, 19f, 19f, paint);
         paint.setStyle(Paint.Style.FILL);
 
-        // 左侧两颗灯泡（参考桌面比例原样：cx=16%, r=min(14%h, 9%w), cy=31%/69%）
+        // 左侧两颗灯泡（cx=16%, r=min(14%h, 9%w), cy=31%/69%）
         float cx = w * 0.16f;
         float r = Math.min(h * 0.14f, w * 0.09f);
         drawBead(canvas, cx, h * 0.31f, r, Palette.RED, red);
         drawBead(canvas, cx, h * 0.69f, r, Palette.GRN2, !red);
 
-        // 右侧数字 + 灯色文字（参考桌面原样位置与比例）
+        // 右侧数字 + 灯色文字
         paint.setShader(null);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(Typeface.DEFAULT_BOLD);
@@ -98,7 +98,7 @@ public class TrafficLampView extends View {
         canvas.drawText(red ? "红灯" : "绿灯", w * 0.63f, h * 0.90f, paint);
     }
 
-    /** 灯泡：亮的带光晕 + 白圈，灭的压到 20% 亮度（参考桌面 drawBead 原样）。 */
+    /** 灯泡：亮的带光晕 + 白圈，灭的压到 20% 亮度。 */
     private void drawBead(Canvas canvas, float cx, float cy, float r, int color, boolean on) {
         paint.setShader(null);
         if (on) {

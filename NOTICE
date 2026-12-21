@@ -18,17 +18,21 @@ trademark use.
 
 INTEROPERABILITY / 互操作说明
 
-This project interoperates with the target head-unit platform through
-publicly reachable binder service names and standard broadcast protocols.
-It does not include or distribute any firmware files, vendor SDKs, or
-decompiled third-party code. Weather data is fetched from Amap's public
-key-free web endpoint.
+This project operates with services and broadcast interfaces exposed by the
+target head-unit platform. Third-party software, services, names, protocols,
+and documentation remain the property of their respective rights holders.
+Nothing in this notice grants rights to any third-party software or content.
 
-本项目不含、不分发任何固件文件、厂商 SDK 或第三方反编译代码;与车机系统及
-高德车机版的互操作仅依赖公开的 binder 服务名与标准广播协议,天气数据来自
-高德公开免 key 接口。
+本项目与目标车机平台公开的运行时服务和广播接口配合工作。第三方软件、服务、
+名称、协议及文档的权利仍归各自权利人所有；本声明不授予任何第三方软件或内容
+的使用许可。
 
 THIRD-PARTY ASSETS / 素材说明
 
-All bundled image assets (303 files) were originally drawn or generated for
-this project and are distributed under the same license as the code.
+Trademarks, logos, screenshots, photographs, character artwork, wallpapers,
+and other third-party media remain the property of their respective rights
+holders. The project's GPLv3 license does not grant rights to third-party
+content.
+
+商标、标志、截图、照片、角色美术、壁纸及其他第三方媒体仍归各自权利人所有。
+本项目的 GPLv3 许可证不授予任何第三方内容的使用权。

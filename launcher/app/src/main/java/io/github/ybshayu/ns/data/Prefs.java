@@ -54,7 +54,25 @@ public final class Prefs {
     }
 
     public void setWallpaperImage(boolean night, String path) {
-        sp.edit().putString(night ? K_WP_NIGHT : K_WP_DAY, path == null ? "" : path).apply();
+        sp.edit().putString(night ? K_WP_NIGHT : K_WP_DAY, path == null ? "" : path)
+                .remove(night ? "wallpaperVideoNight" : "wallpaperVideoDay").apply();
+    }
+
+    public String getWallpaperVideo(boolean night) {
+        return sp.getString(night ? "wallpaperVideoNight" : "wallpaperVideoDay", "");
+    }
+
+    public void setWallpaperVideo(boolean night, String path) {
+        sp.edit().putString(night ? "wallpaperVideoNight" : "wallpaperVideoDay", path == null ? "" : path)
+                .remove(night ? K_WP_NIGHT : K_WP_DAY).apply();
+    }
+
+    public java.util.ArrayList<String> getDynamicWallpaperList() {
+        return readPkgList("dynamicWallpaperList");
+    }
+
+    public void setDynamicWallpaperList(java.util.ArrayList<String> list) {
+        writePkgList("dynamicWallpaperList", list);
     }
 
     public void clearWallpaperImage(boolean night) {
@@ -114,7 +132,7 @@ public final class Prefs {
 
     private static final boolean[] DEFAULT_SCENES = {true, false, true, false, true, true};
 
-    /* ---------- 常用应用（对齐 参考桌面 的 Dock 图钉） ---------- */
+    /* ---------- 常用应用 ---------- */
 
     private static final String K_FAV = "favApps";
 
@@ -264,7 +282,7 @@ public final class Prefs {
         sp.edit().putInt(K_HOME_PAGE, index).apply();
     }
 
-    /* ---------- 极简模式三卡（v1.9.0，对齐参考桌面 SDATA_MINIM_ITEM*） ---------- */
+    /* ---------- 极简模式三卡（v1.9.0） ---------- */
 
     private static final String K_MINIM_SLOTS = "minimSlots";
     private static final String K_MINIM_EXPAND = "minimExpand";

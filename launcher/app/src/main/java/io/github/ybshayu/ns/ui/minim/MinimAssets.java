@@ -11,12 +11,12 @@ public final class MinimAssets {
     private MinimAssets() {
     }
 
-    /** 按当前昼夜取图（标准批：白天=原图，夜间=_drak）。 */
+    /** 按当前昼夜取图（白天使用默认资源，夜间使用 _drak 资源）。 */
     public static int pick(int dayRes, int nightRes) {
         return MinimSkin.night() ? nightRes : dayRes;
     }
 
-    /* ==================== 转向箭头：hud_sou1..28（与卡片页/信息页同源） ==================== */
+    /* ==================== 转向箭头：hud_sou1..28（与卡片页/信息页共用） ==================== */
     /* 高德 ICON -> hud_souK 恒等映射（与 IconAssets 同表），极简页不再用独立的 mm_turn 系。 */
 
     private static final int[] TURN = new int[29];

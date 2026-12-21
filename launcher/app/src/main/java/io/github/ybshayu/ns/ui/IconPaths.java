@@ -97,10 +97,10 @@ public final class IconPaths {
     /** 导航纸飞机（极简导航卡快捷行用，与其它页导航语义同源）。 */
     public static final String NAVI = "M21 3L3.6 10.3l6.2 2.6L12.4 19Z M9.8 12.9 21 3";
 
-    /* ---------- v2.4.8：顶栏实心图标（对齐「原车 UI v4.6.0」实测）----------
-     * 参考图顶栏是**实心**风格：房子/四格/齿轮全部填充，只有相框保持描边
-     * （相框内部有山形细节，实心会糊）。我们本来四个全用 1.7 线条描边，
-     * 同样外框尺寸下白色像素少一半，所以量出来一样大、看着却"小一圈"。
+    /* ---------- v2.4.8：顶栏实心图标 ----------
+     * 房子/四格/齿轮全部填充，只有相框保持描边（相框内部有山形细节，实心会糊）。
+     * 原来的 1.7 线条描边在同样外框尺寸下白色像素少一半，因此量出来一样大、
+     * 看着却"小一圈"。
      * 三个 fill 版本只给顶栏用，Dock/出行卡里的「回家」仍用描边版 HOUSE。 */
 
     /**
@@ -140,14 +140,14 @@ public final class IconPaths {
     public static final String M_AHEAD_L = "M18 20L8 5M13 5H8v5";
     public static final String M_AHEAD_R = "M6 20l10-15M11 5h5v5";
     public static final String M_UTURN = "M8 20v-4a5 5 0 0 1 10 0v2M14 14l4 4 4-4";
-    /** v2.1.0：13 服务区/停车（参考桌面 hud_sou13），画一个 P。 */
+    /** v2.1.0：13 服务区/停车，画一个 P。 */
     public static final String M_PARK = "M8 20V5h5a4 4 0 0 1 0 8H8";
     public static final String M_ROUND = circle(12f, 13f, 6f) + "M12 21v-2M12 4.5L9 8M12 4.5l3 3.5";
     public static final String M_FLAG = "M6 3v18M6 4h11l-2.5 3.5L17 11H6";
     public static final String M_TOLL = rrect(3.5f, 9f, 5f, 8f, 1f) + "M8.5 10.5H21M21 10.5V7";
     public static final String M_TUNNEL = "M4 20v-5a8 8 0 0 1 16 0v5M4 20h16";
     public static final String M_STRAIGHT = UP;
-    /** v2.1.0：20 沿当前道路（虚线直行，参考桌面 hud_sou20）。 */
+    /** v2.1.0：20 沿当前道路（虚线直行）。 */
     public static final String M_DASH_STRAIGHT =
             "M7 11L12 6l5 5M12 21V19M12 17V15M12 13V11M12 9V6";
     public static final String M_MERGE = "M12 20V9M12 9L8.5 5.5M12 9l3.5-3.5M6 20h12";
@@ -217,9 +217,9 @@ public final class IconPaths {
      * 11·12·17·18·21–28 环岛 / 13 服务区·停车 / 14 收费站 / 15 终点 /
      * 16 隧道 / 19 反向掉头 / 20 沿当前道路（虚线直行）。
      *
-     * <p><b>8 按本车实车结论当直行</b>（2026-10-16 日志 280 帧连续出现在直行路段），
-     * 不采用参考桌面表的“8=掉头”。21–28 卡片页用通用环岛图标 + 文字区分左右/直行/掉头；
-     * 三套主页的转向箭头统一用 hud_sou1..28 原图（同表同语义）。
+     * <p><b>8 按本车实车结论当直行</b>（2026-10-16 日志 280 帧连续出现在直行路段）。
+     * 21–28 卡片页用通用环岛图标 + 文字区分左右/直行/掉头；
+     * 三套主页的转向箭头统一使用 hud_sou1..28 位图。
      */
     public static String turn(int icon) {
         switch (icon) {
@@ -234,13 +234,12 @@ public final class IconPaths {
             case 8:
                 /* v1.9.15：实车日志（2026-10-16）证明这个高德版本的 ICON=8 是**直行**
                  * ——280 帧连续出现在"下一路口 1km、剩余 5km、车速 50"的直行路段；
-                 * 参考桌面同版本的 theme_wmap_turn_8 也是直行箭头。参考桌面的 hud_sou8 是掉头，
-                 * 那张表在这个版本上不成立。9 保留直行兜底。 */
+                 * 9 保留直行兜底。 */
                 return M_STRAIGHT;
             case 9:
                 return M_STRAIGHT;
             case 10:
-                return PIN;                 // 途经点（参考桌面 hud_sou10）
+                return PIN;                 // 途经点
             case 11:
             case 12:
             case 17:
@@ -255,7 +254,7 @@ public final class IconPaths {
             case 28:
                 return M_ROUND;             // 环岛 / 环岛出口
             case 13:
-                return M_PARK;              // 服务区/停车（参考桌面 hud_sou13）
+                return M_PARK;              // 服务区/停车
             case 14:
                 return M_TOLL;
             case 15:
@@ -263,9 +262,9 @@ public final class IconPaths {
             case 16:
                 return M_TUNNEL;
             case 19:
-                return M_UTURN;             // 反向掉头（参考桌面 hud_sou19）
+                return M_UTURN;             // 反向掉头
             case 20:
-                return M_DASH_STRAIGHT;     // 沿当前道路（虚线直行，参考桌面 hud_sou20）
+                return M_DASH_STRAIGHT;     // 沿当前道路（虚线直行）
             default:
                 return M_STRAIGHT;
         }

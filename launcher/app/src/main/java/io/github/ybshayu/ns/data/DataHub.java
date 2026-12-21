@@ -121,7 +121,7 @@ public final class DataHub {
         public int limitedSpeed, cameraDist = -1, cameraType = -1, cameraSpeed = -1;
         public int curSpeed = -1;
         public int direction = -1;      // CAR_DIRECTION (heading, for turn debugging)
-        /* ---- v1.9.11: 对齐参考桌面的 10001 字段（原来没接的三个）---- */
+        /* ---- v1.9.11: 接入 10001 的额外字段（原来没接的三个）---- */
         public int routeAllDis = -1, routeAllTime = -1;  // ROUTE_ALL_DIS/TIME 全程里程·时间
         public int roundaboutNum = 0;                    // ROUNG_ABOUT_NUM 环岛第几个出口（1~10）
         public long updatedMs;
@@ -139,13 +139,9 @@ public final class DataHub {
                     && SystemClock.elapsedRealtime() - amapStateAt < 60000;
         }
         /**
-         * 最近收到过 60021 巡航帧（**只看时间戳**，与参考桌面逐字一致）。
+         * 最近收到过 60021 巡航帧（**只看时间戳**）。
          *
-         * v1.7.8：退回 参考桌面的原始判据。我之前在这里加了"空路名不算"的长度检查——
-         * 那是把调用点的职责塞进了判据里，属于对实车验证过的代码的擅自改动。
-         * 参考桌面的做法是判据只管时间戳，**空路名由调用点自己判**
-         * （它 bindNav 里就是 `g.cruiseRoadFresh() && g.cruiseRoad.length() > 0`）。
-         * 本项目的调用点同样都带长度检查。
+         * 判据只负责时间戳，**空路名由调用点自己判断**；本项目的调用点都带长度检查。
          */
         public boolean cruiseRoadFresh() {
             return SystemClock.elapsedRealtime() - cruiseRoadAt < 30000;

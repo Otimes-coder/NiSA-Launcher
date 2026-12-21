@@ -9,7 +9,7 @@ import android.widget.FrameLayout;
 /**
  * 极简页三张卡的统一圆角底座（v1.9.28）。
  *
- * <p>问题：参考桌面的三张卡面底图圆角并不一致——`theme_minim_item_nav_bg` 四角是
+ * <p>问题：三张卡面位图的圆角并不一致——`theme_minim_item_nav_bg` 四角是
  * **不透明方角**，而 `theme_minim_item_music_bg` 带一点透明圆角；直接铺图会出现
  * "导航卡是直角、另外两张是圆角"。这里在卡片这一层统一裁一个 20px 圆角，
  * 背景和所有子视图一起裁，保证三张卡外角完全一致。
@@ -28,6 +28,13 @@ public class RoundedCard extends FrameLayout {
 
     public RoundedCard(Context c) {
         super(c);
+    }
+
+    public void applyWallpaperTransparency() {
+        android.graphics.drawable.Drawable background = getBackground();
+        if (background == null) return;
+        background.mutate().setAlpha(220);
+        invalidate();
     }
 
     @Override

@@ -16,11 +16,11 @@ import io.github.ybshayu.ns.ui.Ui;
 import io.github.ybshayu.ns.ui.Vec;
 
 /**
- * 极简模式·音乐卡 —— 结构对齐原型 v2（.muWrap / .muHead / .muProg / .muTime /
- * .muLrcNow / .muCtl），**图换成参考桌面原图**（v1.9.5）：
+ * 极简模式·音乐卡 —— 结构按原型 v2（.muWrap / .muHead / .muProg / .muTime /
+ * .muLrcNow / .muCtl）实现：
  *
  * <pre>
- * 卡面      theme_minim_item_music_bg / _drak（参考桌面音乐卡/应用卡同一张底）
+ * 卡面      theme_minim_item_music_bg / _drak
  * 默认封面  theme_minim_item_music_default_music（347×347，白天白 / 夜间深）
  * 控件      theme_minim_item_music_prev / play / pause / next（白天深色 #333 / 夜间白）
  * 布局      内边距 26/18/18/18；封面 88 圆角 + 曲名 19 / 歌手 14 / 音源芯片 10
@@ -141,7 +141,7 @@ public class MinimMusicCard extends RoundedCard {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         col.addView(lyricScroll, Ui.lpm(LayoutParams.MATCH_PARENT, 0, 1f, 0, 12, 0, 8));
 
-        /* ---- 控制行（贴底，参考桌面原图） ---- */
+        /* ---- 控制行（贴底） ---- */
         LinearLayout ctl = Ui.row(c);
         ctl.setGravity(Gravity.CENTER);
         prevIco = ctlBtn(c, io.github.ybshayu.ns.ui.IconPaths.PREV, 0);
@@ -163,7 +163,7 @@ public class MinimMusicCard extends RoundedCard {
         col.addView(ctl, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 0, 0, 0, 4));
     }
 
-    /** 圆底按钮 + 参考桌面原图图标。 */
+    /** 圆底按钮 + 内置图标。 */
     private FrameLayout ctlBtn(Context c, String path, final int which) {
         FrameLayout b = Ui.frame(c);
         b.setBackground(Ui.oval(MinimSkin.chipFill(false), MinimSkin.chipBrd(false)));

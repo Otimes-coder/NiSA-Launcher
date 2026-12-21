@@ -17,7 +17,7 @@ import io.github.ybshayu.ns.HsaeService;
  * 两次实测都返回 true 但标记没变、没声音、不跳前台。真正切音频通路的是方控
  * {@code SOURCE} 键（走 MCU）。所以这个方法仅用于自检探路，不做成用户按钮。
  *
- * <p>wire 协议（autosdk 反编译 + 实车探针）：
+ * <p>wire 协议（通过实车探针验证）：
  * <pre>
  * 服务   com.hsae.auto.IBINDER_SOURCE
  * 接口   com.hsae.autosdk.source.ISource

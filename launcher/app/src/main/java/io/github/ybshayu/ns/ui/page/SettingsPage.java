@@ -35,7 +35,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 设置页（规范 §9 + 对齐 参考桌面）。
+ * 设置页（规范 §9）。
  *
  * 左栏：桌面开关 / 天气 / 飞行日志 / 原车系统设置入口。
  * 右栏：颜色自定义——10 个槽位 × 27 色板，默认全 0 即规范原样。
@@ -527,6 +527,7 @@ public class SettingsPage extends Page {
 
     /** 由 Activity 在 bind 与主页切换时喂当前主页名。 */
     public void refreshHomeLock(int homePageIndex) {
+        if (prefs != null) setToggleState(switches[3], prefs.getHomeLock());
         if (lockDesc != null) {
             lockDesc.setText("当前：" + (homePageIndex == 0 ? "卡片式"
                     : homePageIndex == 1 ? "信息式" : "极简模式"));

@@ -4,34 +4,34 @@ import android.content.Context;
 import android.graphics.PorterDuff;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import io.github.ybshayu.ns.R;
 import io.github.ybshayu.ns.data.DataHub;
-import io.github.ybshayu.ns.ui.LanePainterView;
+import io.github.ybshayu.ns.ui.LaneStripView;
 import io.github.ybshayu.ns.ui.Palette;
 import io.github.ybshayu.ns.ui.Ui;
 import io.github.ybshayu.ns.ui.home.NavCard;
+import io.github.ybshayu.ns.ui.home.TrafficSignalStrip;
 
 /**
- * 极简模式·导航卡 —— 尺寸与位置对齐原型 v2（minimalism-mode-prototype.html），
- * **图全部换成参考桌面原图**（v1.9.5 起，见 {@link MinimAssets}）：
+ * 极简模式·导航卡 —— 尺寸与位置按原型 v2（minimalism-mode-prototype.html）实现，
+ * 位图资源见 {@link MinimAssets}：
  *
  * <pre>
  * 卡面      theme_minim_item_nav_bg（浅色天光）/ _drak（深色）
  * 车模      MinimCarView（v2.9.0 起路面移除，车模住弹性空档，昼夜双图）
  * 顶部卡    theme_minim_item_nav_top_bg 圆角 18（白天 80% 白 / 夜间 8% 白）
- *   转向箭头 hud_sou1..28（与卡片页/信息页同源，高德 ICON 恒等映射）
- *   车道      land_N（mm_land_N，40×55 原图，昼夜反着取）+ 1dp 分隔线
+ *   转向箭头 hud_sou1..28（与卡片页/信息页共用映射）
+ *   车道      land_N（mm_land_N，40×55，昼夜取图相反）+ 1dp 分隔线
  *   大数字车速 80px（空闲/巡航）
- * 红绿灯    theme_tl_r / theme_tl_g（50×50 原图）
+ * 红绿灯    theme_tl_r / theme_tl_g（50×50）
  * 电子眼    theme_widget_nav_camera_speed 限速圆牌 + 车速/剩余距离
  * cj 信息条 theme_minim_item_nav_bottom_bg 胶囊 + nav_jy 路况 + nav_exit 退出
- * 快捷行    nav_amap / nav_jia / nav_gongsi（45×45 原图）
- * 路况条    6dp 色段（语义对齐参考桌面）
+ * 快捷行    nav_amap / nav_jia / nav_gongsi（45×45）
+ * 路况条    6dp 色段
  * </pre>
  *
  * 展开时按原型 1.22 倍整体放大（数值近似，非变换）。判据与 {@link NavCard#update} 一致。
@@ -48,8 +48,6 @@ public class MinimNavCard extends RoundedCard {
         void onBrandClick();
     }
 
-    private static final int MAX_LANES = 8;
-
     private final MinimCarView car;
     private final LinearLayout topCard;
     private final LinearLayout nvMain;
@@ -60,13 +58,10 @@ public class MinimNavCard extends RoundedCard {
     private final LinearLayout spdWrap;
     private final TextView speed;
     private final TextView speedUnit;
-    private final LinearLayout laneRow;
+    private final LaneStripView laneRow;
     /** v1.9.30：推荐车道提示（“请走第 N 车道”）。 */
     private final TextView laneTip;
-    private final LinearLayout hldRow;
-    private final ImageView hldLamp;
-    private final TextView hldSec;
-    private final TextView hldTxt;
+    private final TrafficSignalStrip hldRow;
     private final LinearLayout camPanel;
     private final TextView camLimit;
     private final TextView camSpeedVal;
@@ -83,16 +78,12 @@ public class MinimNavCard extends RoundedCard {
     private float sc = 1f;   // 展开缩放（对齐原型 .cbody scale 1.22）
 
     /* v1.9.29：增量更新缓存——导航中每秒多次刷新，不能每次都重建车道/路况 View。 */
-    private int lastLaneCount = -1;
-    private int[] lastLaneIcons = new int[0];
-    private boolean[] lastLaneAdv = new boolean[0];
     private int lastTmcHash = Integer.MIN_VALUE;
     private int lastArrowRes = Integer.MIN_VALUE;
-    private int lastHldStatus = -99;
 
     public MinimNavCard(Context c) {
         super(c);
-        /* 卡底:垂直渐变(与原位图采样色一致,昼 210,221,239→244,246,248 / 夜 42,60,89→40,50,69) */
+        /* 卡底：垂直渐变（昼 210,221,239→244,246,248 / 夜 42,60,89→40,50,69） */
         android.graphics.drawable.GradientDrawable bg =
                 new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -111,7 +102,7 @@ public class MinimNavCard extends RoundedCard {
 
         car = new MinimCarView(c);
 
-        /* ---- 顶部卡（参考桌面 theme_minim_item_nav_top_bg，圆角 18） ---- */
+        /* ---- 顶部卡（theme_minim_item_nav_top_bg，圆角 18） ---- */
         topCard = Ui.col(c);
         topCard.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -157,10 +148,10 @@ public class MinimNavCard extends RoundedCard {
         topCard.addView(nvMain, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         /* ---- 车道行（v1.9.30：推荐车道蓝色高亮 + 下方“请走第 N 车道”） ---- */
-        laneRow = Ui.row(c);
-        laneRow.setGravity(Gravity.CENTER);
+        laneRow = new LaneStripView(c);
+        laneRow.setIconSize(50f, 1f);
         laneRow.setVisibility(GONE);
-        topCard.addView(laneRow, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        topCard.addView(laneRow, Ui.lp(LayoutParams.MATCH_PARENT, 58));
         laneTip = Ui.text(c, "", 16, MinimSkin.acc(), true);
         laneTip.setGravity(Gravity.CENTER);
         laneTip.setSingleLine(true);
@@ -170,20 +161,10 @@ public class MinimNavCard extends RoundedCard {
                 LayoutParams.WRAP_CONTENT, 0, 0, 4, 0, 0));
         col.addView(topCard, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 24, 50, 24, 0));
 
-        /* ---- 红绿灯（theme_tl_r / theme_tl_g 原图） ---- */
-        hldRow = Ui.row(c);
-        hldRow.setGravity(Gravity.CENTER);
+        /* ---- 红绿灯（theme_tl_r / theme_tl_g） ---- */
+        hldRow = new TrafficSignalStrip(c);
         hldRow.setVisibility(GONE);
-        hldRow.setPadding(16, 6, 18, 6);
-        hldRow.setBackground(Ui.glass(12f, MinimSkin.panelFill(), MinimSkin.panelBrd()));
-        hldLamp = new ImageView(c);
-        hldLamp.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        hldRow.addView(hldLamp, Ui.lpm(40, 40, 0, 0, 0, 0, 0));
-        hldSec = Ui.text(c, "", 34, MinimSkin.tx(), true);
-        hldRow.addView(hldSec, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 10, 0, 0, 0));
-        hldTxt = Ui.text(c, "", 14, MinimSkin.tx2(), false);
-        hldRow.addView(hldTxt, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, 0, 8, 1, 0, 0));
-        col.addView(hldRow, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 24, 14, 24, 0));
+        col.addView(hldRow, Ui.lpm(LayoutParams.MATCH_PARENT, 58, 0, 24, 14, 24, 0));
 
         /* ---- 电子眼面板（v1.9.25：横向大号，当前车速/剩余距离一眼可读） ---- */
         camPanel = Ui.row(c);
@@ -267,7 +248,7 @@ public class MinimNavCard extends RoundedCard {
         cjBar.addView(exitIco, Ui.lpm(34, 34, 0, 12, 0, 0, 0));
         col.addView(cjBar, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 0, 24, 14, 24, 0));
 
-        /* ---- 快捷行（参考桌面 nav_amap / nav_jia / nav_gongsi） ---- */
+        /* ---- 快捷行（nav_amap / nav_jia / nav_gongsi） ---- */
         quickRow = Ui.row(c);
         quickRow.addView(quickBtn(c, io.github.ybshayu.ns.ui.IconPaths.NAVI, "高德", 0), Ui.lp(0, 52, 1f));
         quickRow.addView(quickBtn(c, io.github.ybshayu.ns.ui.IconPaths.HOUSE, "回家", 1), Ui.lpm(0, 52, 1f, 12, 0, 0, 0));
@@ -279,20 +260,6 @@ public class MinimNavCard extends RoundedCard {
         tmcBar.setVisibility(GONE);
         tmcBar.setBackground(Ui.glass(3f, MinimSkin.chipFill(false), 0));
         col.addView(tmcBar, Ui.lpm(LayoutParams.MATCH_PARENT, 6, 0, 35, 8, 35, 10));
-
-        /* v1.9.21：极简页隐藏顶栏后，NiSA 昼夜切换入口跟着没了。
-         * 这里在导航卡左上角补一个轻量品牌字，点击仍然切昼夜，不恢复整条顶栏。 */
-        TextView brand = Ui.text(c, "NiSA", 14, MinimSkin.tx2(), true);
-        /* v2.7.2（P1-8）：原来是 0.7 透明度，浅纸底上几乎看不见；改成不透明。 */
-        brand.setAlpha(1f);
-        brand.setPadding(6, 2, 6, 2);
-        brand.setOnClickListener(new OnClickListener() {
-            public void onClick(View v) {
-                if (listener != null) listener.onBrandClick();
-            }
-        });
-        addView(brand, Ui.flpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START, 22, 0, 0, 0));
 
         applySizes();
     }
@@ -344,9 +311,8 @@ public class MinimNavCard extends RoundedCard {
         speedUnit.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(18));
         dist.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(40));
         roadName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(17));
-        hldSec.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(34));
-        uiSize(hldLamp, s(40), s(40));
-        hldTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(14));
+        uiSize(hldRow, LayoutParams.MATCH_PARENT, s(58));
+        Ui.margin(hldRow, s(24), s(14), s(24), 0);
         laneTip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(16));
         cjRemain.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(19));
         cjEst.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s(19));
@@ -369,39 +335,18 @@ public class MinimNavCard extends RoundedCard {
                 b.setLayoutParams(lp);
             }
         }
-        /* 车道图标/分隔线尺寸也随展开缩放（行内容每次 update 重建，这里只兜底） */
-        if (laneRow.getChildCount() > 0) updateLaneSizes();
+        updateLaneSizes();
     }
 
     private void updateLaneSizes() {
-        /* v1.0.2 第 5 项：车道被压成细线的根因。
-         * v2.1.9 起车道格是 FrameLayout（带玻璃底/描边的 cell，内含 LanePainterView），
-         * 这里还按 v1.9.30 的旧结构"非 ImageView = 分隔线"处理，把所有 cell 改成
-         * 1×20——车道一展开就成一排细线。现在按真实结构分支：
-         * cell（FrameLayout）按车道数算宽高，ImageView 箭头贴 cell 内尺寸。 */
-        int n = laneRow.getChildCount();
-        if (n == 0) return;
-        boolean compact = n > 5;
-        int cellW = (compact ? s(28) : s(36)) + s(8);
-        int cellH = (compact ? s(40) : s(50)) + s(8);
-        int gap = compact ? s(4) : s(8);
-        for (int i = 0; i < n; i++) {
-            View v = laneRow.getChildAt(i);
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
-            if (lp == null) continue;
-            if (v instanceof FrameLayout) {
-                lp.width = cellW;
-                lp.height = cellH;
-                lp.leftMargin = i == 0 ? 0 : gap;
-                lp.rightMargin = 0;
-            } else {
-                /* 旧结构的裸箭头兜底 */
-                lp.width = compact ? s(28) : s(24);
-                lp.height = compact ? s(40) : s(34);
-            }
-            v.setLayoutParams(lp);
+        boolean compact = laneRow.getLaneCount() > 5;
+        int rowHeight = s(compact ? 48 : 58);
+        android.view.ViewGroup.LayoutParams params = laneRow.getLayoutParams();
+        if (params.height != rowHeight) {
+            params.height = rowHeight;
+            laneRow.setLayoutParams(params);
         }
-        laneRow.requestLayout();
+        laneRow.setIconSize(s(compact ? 40 : 50), sc);
     }
 
     private static void uiSize(View v, int w, int h) {
@@ -426,7 +371,7 @@ public class MinimNavCard extends RoundedCard {
             textsCol.setVisibility(VISIBLE);
             spdWrap.setVisibility(GONE);
             int icon = g.newIcon >= 0 ? g.newIcon : g.icon;
-            /* 环岛：ICON 11/12/17/18 且有 ROUNG_ABOUT_NUM 时用参考桌面带出口数字的图标 */
+            /* 环岛：ICON 11/12/17/18 且有 ROUNG_ABOUT_NUM 时使用带出口数字的图标 */
             int rb = io.github.ybshayu.ns.ui.IconAssets.roundabout(icon, g.roundaboutNum);
             if (rb != 0) {
                 /* 环岛出口:RoundaboutPainter 绘制(三页同源) */
@@ -493,7 +438,7 @@ public class MinimNavCard extends RoundedCard {
     /**
      * 导航箭头按昼夜正文色重着色（v1.0.2 补）。
      *
-     * <p>hud_sou1..28 是参考桌面的**白色**线性图标（140×140，为深色底设计）。
+     * <p>hud_sou1..28 是白色的 140×140 线性图标，按深色底设计。
      * 极简页昼间卡面是雾灰/浅色，白箭头直接贴上去等于看不见——用户实机反馈
      * "极简页白天导航箭头还是白色的，不好看清"。用 SRC_IN 把整枚位图
      * 统一染成昼夜正文色：白天深灰、夜间近白，观感与其它文字/图标一致。
@@ -502,128 +447,23 @@ public class MinimNavCard extends RoundedCard {
         arrow.setColorFilter(MinimSkin.tx(), android.graphics.PorterDuff.Mode.SRC_IN);
     }
 
-    /**
-     * 车道行（v1.9.30）。
-     *
-     * <p>用户反馈“没有告诉我具体走哪个车道、推荐图标不好看”。这里按卡片页的语义补上：
-     * 推荐车道用蓝色玻璃底 + 蓝色箭头 + 下方“请走第 N 车道”；图标放大到 36×50，
-     * 超过 5 条时自动缩到 28×40，避免挤出卡片。
-     */
     private void updateLanes(DataHub hub) {
-        DataHub.Lane[] lanes = hub.lanes;
-        /* v1.9.29：巡航也允许显示，生命周期由 laneLive 统一判断。
-         * v2.1.6：外层门控收到 DataHub.laneVisible()，三主页同一份。 */
-        boolean live = hub.laneVisible();
-        int n = live ? Math.min(lanes.length, MAX_LANES) : 0;
-        if (n == 0) {
-            laneRow.setVisibility(GONE);
-            laneTip.setVisibility(GONE);
-            if (lastLaneCount != -1) {
-                laneRow.removeAllViews();
-                lastLaneCount = -1;
-            }
-            return;
-        }
-        boolean changed = n != lastLaneCount;
-        if (!changed) {
-            for (int i = 0; i < n; i++) {
-                if (lanes[i].backIcon != lastLaneIcons[i]
-                        || lanes[i].advised != lastLaneAdv[i]) {
-                    changed = true;
-                    break;
-                }
-            }
-        }
-        if (changed) {
-            lastLaneCount = n;
-            lastLaneIcons = new int[n];
-            lastLaneAdv = new boolean[n];
-            laneRow.removeAllViews();
-            Context c = getContext();
-            int baseW = n > 5 ? s(28) : s(36);
-            int baseH = n > 5 ? s(40) : s(50);
-            int gap = n > 5 ? s(4) : s(8);
-            StringBuilder advised = new StringBuilder();
-            /* v2.1.6：推荐车道底色改跟「推荐车道箭头」用户配色走（原先写死强调蓝，
-             * 设置页那个槽位对极简模式不生效）；箭头按底色亮度自动反色，
-             * 免得用户调成浅色后白底白箭头。默认仍是蓝底白箭头，观感不变。 */
-            int advBg = Palette.laneAdvColor();
-            int advFg = Palette.onColor(advBg);
-            /* v2.1.9：所有车道统一尺寸的圆角框。原来只有推荐车道有框、还比别的大 8dp，
-             * 高德不标推荐时整排变成光秃秃的原图箭头——同一块区域两种长相，
-             * 实车反馈「很奇怪也很难看」。现在推荐车道实底高亮，其余中性描边框。 */
-            int cellW = baseW + s(8);
-            int cellH = baseH + s(8);
-            int plainBg = Palette.alpha(MinimSkin.tx(), 0x10);
-            int plainLine = Palette.alpha(MinimSkin.tx(), 0x24);
-            /* 箭头不能用 Palette.laneColor()：它默认是近白色（TX=0xFFF2F5F9），
-             * 极简卡白天是浅底，白色箭头等于看不见。用极简自己的正文色，
-             * 再压到 70% 让它比推荐车道弱一档。 */
-            int plainFg = Palette.alpha(MinimSkin.tx(), 0xB4);
-            for (int i = 0; i < n; i++) {
-                /* v2.1.0：只信 trafficLaneAdvised。旧兜底会把 b30/b15/b34 误判成推荐，
-                 * 没有推荐标记时仍写“请走第 1 车道”（2026-10-20 实车日志 17:22:48）。
-                 * 高德推荐几条就高亮几条、文字也写几条。 */
-                boolean adv = lanes[i].advised;
-                lastLaneIcons[i] = lanes[i].backIcon;
-                lastLaneAdv[i] = lanes[i].advised;
-                if (adv) {
-                    if (advised.length() > 0) advised.append("、");
-                    advised.append(i + 1);
-                }
-
-                FrameLayout cell = Ui.frame(c);
-                /* v2.1.9：每一条车道都有框，尺寸一致——推荐车道用实底高亮，
-                 * 其余用中性描边。车道数量完全跟高德的 drive_way_size 走。 */
-                cell.setBackground(adv
-                        ? Ui.glass(10f, advBg, 0)
-                        : Ui.glass(10f, plainBg, plainLine));
-                LanePainterView iv = new io.github.ybshayu.ns.ui.LanePainterView(c);
-                /* 推荐车道箭头与实底反色；普通车道用车道色（默认正文色）。 */
-                iv.setLane(lanes[i].backIcon, adv ? advFg : plainFg);
-                cell.addView(iv, Ui.flGravity(baseW, baseH, Gravity.CENTER));
-                laneRow.addView(cell, Ui.lpm(cellW, cellH, 0, gap, 0, gap, 0));
-            }
-            if (advised.length() > 0) {
-                Ui.setText(laneTip, "请走第 " + advised + " 车道");
-                laneTip.setVisibility(VISIBLE);
-            } else {
-                laneTip.setVisibility(GONE);
-            }
-        }
-        laneRow.setVisibility(VISIBLE);
+        int recommendedColor = Palette.laneAdvColor(MinimSkin.night(), MinimSkin.acc());
+        laneRow.setColors(Palette.laneColor(MinimSkin.night(), MinimSkin.tx2()),
+                recommendedColor, Palette.alpha(MinimSkin.tx(), 0x24));
+        laneRow.setLanes(hub.laneVisible() ? hub.lanes : null);
+        updateLaneSizes();
+        laneRow.setVisibility(laneRow.getLaneCount() > 0 ? VISIBLE : GONE);
+        String recommendation = laneRow.getRecommendation();
+        Ui.setText(laneTip, recommendation);
+        laneTip.setTextColor(recommendedColor);
+        laneTip.setVisibility(recommendation.length() > 0 ? VISIBLE : GONE);
     }
 
     private void updateHld(DataHub hub) {
-        DataHub.TrafficLight tl = hub.tl;
-        /* v2.1.6：判据收到 DataHub.tlVisible()——原先这里多一个 !driving，
-         * 造成「卡片页还亮着、极简页已经没了」。红绿灯本身 10 秒就过期。 */
-        if (!hub.tlVisible()) {
-            hldRow.setVisibility(GONE);
-            return;
-        }
-        boolean red = tl.status == 1;
-        hldRow.setVisibility(VISIBLE);
-        Ui.setText(hldSec, String.valueOf(Math.max(0, tl.leftNow())));
-        Ui.setText(hldTxt, "秒 · " + (red ? "红灯" : "绿灯"));
-        if (lastHldStatus != tl.status) {
-            lastHldStatus = tl.status;
-            /* v1.0.2 第 4 项：完整圆形 + 描边圈。
-             * 原实现把 50 空间的圆 path 直接画进 40px 位图（Vec.bitmap 不做坐标缩放），
-             * 右/下两边超界 25% 被硬裁掉——用户看到的就是缺一角的灯。
-             * bitmapFit 等比缩放铺满并留 2px 呼吸位；再叠一圈半透明深色描边
-             * （hldLamp 的 background），浅色雾灰卡上灯的轮廓也清楚，昼夜通用。
-             * 收起/展开两态用的是同一个位图槽（uiSize 只改尺寸），一处修好两态都对。 */
-            hldLamp.setImageBitmap(io.github.ybshayu.ns.ui.Vec.bitmapFit(
-                    "M25 25m-21 0a21 21 0 1 0 42 0a21 21 0 1 0 -42 0",
-                    40, red ? 0xFFE34D4D : 0xFF55CE70, 50f, 2f, true));
-            android.graphics.drawable.GradientDrawable ring =
-                    new android.graphics.drawable.GradientDrawable();
-            ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            ring.setColor(0x00000000);
-            ring.setStroke(2, red ? 0x667A1F1F : 0x66205731);
-            hldLamp.setBackground(ring);
-        }
+        hldRow.setColors(MinimSkin.panelFill(), MinimSkin.panelBrd(),
+                MinimSkin.tx(), MinimSkin.tx2(), MinimSkin.acc());
+        hldRow.update(hub);
     }
 
     private void updateCam(DataHub hub) {

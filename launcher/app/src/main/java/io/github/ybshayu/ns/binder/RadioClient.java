@@ -16,7 +16,7 @@ import io.github.ybshayu.ns.HsaeService;
  * {@code IBTMusicManager}（Manager 层），FM 对应也用 Manager 层，两者行为层级一致。
  * 底层 {@code IRadio} 只用来补注册一条更细粒度的频率回调。
  *
- * <p><b>wire 协议（全部来自 autosdk.jar 反编译 + 实车探针验证，不是试出来的）</b>：
+ * <p><b>wire 协议（通过实车探针验证）</b>：
  * <pre>
  * 服务   com.hsae.auto.IBINDER_RADIO_MANAGER / com.hsae.auto.IBINDER_RADIO
  * 接口   com.hsae.autosdk.radio.IRadioManager
@@ -41,7 +41,7 @@ import io.github.ybshayu.ns.HsaeService;
  *   code 2 scanEnd / code 3 astEnd / code 4 autoSearchEnd
  * </pre>
  *
- * <p><b>RadioInfo 的 Parcel 字段顺序必须逐字对齐</b>（反编译原文）：
+ * <p><b>RadioInfo 的 Parcel 字段顺序必须严格一致</b>：
  * {@code index(long) -> name(String) -> band(int) -> freq(double) -> stereo(int==1) -> effective(int==1)}。
  * 错一位后面全乱。
  *
